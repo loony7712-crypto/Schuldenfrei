@@ -95,6 +95,8 @@ dialog h2{margin:0 0 4px;font-size:1.25rem;text-transform:none;letter-spacing:-.
 label{display:block;margin:12px 0 4px;font-size:.9rem;color:var(--leise)}
 input,select,textarea{font:inherit;width:100%;padding:11px 12px;border:1px solid #d3d8d0;border-radius:12px;background:#fff;color:var(--text)}
 .zwei{display:grid;grid-template-columns:1fr 1fr;gap:0 12px}
+.hilfe{font-size:.85rem;color:var(--leise);margin:5px 2px 0;line-height:1.4}
+#zinsInfo{background:var(--gruen-hell);color:var(--text);border-radius:12px;padding:10px 12px;margin-top:10px}
 .fehler{color:var(--orange);font-weight:600;margin-top:12px}
 details summary{cursor:pointer;color:var(--gruen);font-weight:600;margin:8px 0}
 table{width:100%;border-collapse:collapse;font-size:.92rem}
@@ -105,6 +107,24 @@ tr.an td{font-weight:700;color:var(--gruen)}
 #toast.an{opacity:1}
 .leer{text-align:center;padding:28px 16px}
 .pokal{display:flex;flex-wrap:wrap;gap:6px}
+nav.tabs button.plus{color:var(--gruen)}
+nav.tabs button.plus svg{background:var(--gruen);color:#fff;padding:5px;width:22px;height:22px}
+.wahl button{display:block;width:100%;text-align:left;background:#f1f4ef;color:var(--text);margin-top:8px}
+.wahl b,.wahl span{display:block}
+.wahl span{font-size:.88rem;font-weight:400;color:var(--leise)}
+/* Zeile mit Summe, zum Aufklappen (details) oder als Menüpunkt (button) */
+.reihe{padding:0}
+.reihe>summary,.menue{display:flex;align-items:center;gap:12px;width:100%;padding:14px 18px;margin:0;min-height:56px;list-style:none;color:var(--text);font-weight:650;text-align:left}
+.reihe>summary::-webkit-details-marker{display:none}
+.reihe>summary>span:first-child,.menue>span{flex:1}
+.reihe>summary::after,.menue::after{content:"›";color:var(--leise);font-size:1.4rem;line-height:1;transition:transform .15s}
+.reihe[open]>summary::after{transform:rotate(90deg)}
+.reihe>div{padding:0 18px 16px}
+.menue{background:var(--karte);border:1px solid rgba(20,40,28,.04);border-radius:var(--r);box-shadow:var(--schatten);margin-bottom:10px}
+.menue small{display:block;font-weight:400;font-size:.88rem;color:var(--leise)}
+.eintrag{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:10px 0;border-top:1px solid var(--linie)}
+.eintrag>span:last-child{flex:none;text-align:right}
+.eintrag button.link{padding:8px}
 </style>
 </head>
 <body>
@@ -124,6 +144,7 @@ tr.an td{font-weight:700;color:var(--gruen)}
 <nav class="tabs">
   <button data-a="tab" data-id="heute"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></svg>Heute</button>
   <button data-a="tab" data-id="schulden"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></svg>Schulden</button>
+  <button class="plus" data-a="eintragen"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>Eintragen</button>
   <button data-a="tab" data-id="haushalt"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 7a2 2 0 0 1 2-2h13v4"/><path d="M3 7v11a2 2 0 0 0 2 2h15V9H5a2 2 0 0 1-2-2z"/><circle cx="16.5" cy="14.5" r="1.3"/></svg>Haushalt</button>
   <button data-a="tab" data-id="mehr"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h10"/></svg>Mehr</button>
 </nav>
@@ -160,6 +181,17 @@ const tageImMonat = m => { const [y, mo] = m.split("-").map(Number); return new 
 const faellig = (s, m) => m + "-" + pad(Math.min(s.tag || 1, tageImMonat(m)));
 const monatText = m => { const [y, mo] = m.split("-").map(Number); return new Date(y, mo - 1, 1).toLocaleDateString("de-DE", { month: "long", year: "numeric" }); };
 const datumText = iso => iso ? iso.split("-").reverse().join(".") : "";
+
+/* ---------- Eigener Monat ---------- */
+// Der Budget-Monat beginnt am Tag monatStart (1–28) und heißt nach dem Kalendermonat, in dem er beginnt.
+// Beispiel Tag 15: "2026-12" läuft vom 15.12.2026 bis 14.01.2027. Termine von Raten und Kosten bleiben an ihrem Datum.
+const monatStart = () => Math.min(28, Math.max(1, Math.round(D.einstellungen.monatStart) || 1));
+const periode = datum => +datum.slice(8, 10) < monatStart() ? plusMonate(datum.slice(0, 7), -1) : datum.slice(0, 7);
+const diesePeriode = () => periode(heute());
+const periodeBeginn = m => m + "-" + pad(monatStart());
+const periodeEnde = m => plusTage(periodeBeginn(plusMonate(m, 1)), -1);
+const zeitraum = m => monatStart() === 1 ? monatText(m) : datumText(periodeBeginn(m)).slice(0, 6) + " – " + datumText(periodeEnde(m));
+const imZeitraum = m => monatStart() === 1 ? "im " + monatText(m) : "vom " + datumText(periodeBeginn(m)).slice(0, 6) + " bis " + datumText(periodeEnde(m)).slice(0, 6);
 
 /* ---------- Geld (immer ganze Cent) ---------- */
 const euro = c => (c / 100).toLocaleString("de-DE", { style: "currency", currency: "EUR" });
@@ -245,6 +277,20 @@ function simulieren(schulden, weg, extra, reihenfolge) {
 }
 const plan = () => simulieren(D.schulden, D.weg, D.extra, D.reihenfolge);
 
+// Zinssatz (% pro Jahr) ausrechnen, wenn man ihn nicht kennt. rest = Restbetrag heute, also nach der letzten Zahlung.
+// 1. aus der Rate und dem Teil, der beim Kredit ankommt: der Unterschied sind die Zinsen eines Monats
+const zinsAusAngekommen = (rest, rate, an) => Math.round((rate - an) * 1200 / (rest + an) * 100) / 100;
+// 2. aus der Zahl der noch offenen Raten. null = die Raten reichen nicht.
+// ponytail: die letzte Rate ist meist kleiner und hier unbekannt, gerechnet wird mit einer halben; genauer ginge es mit einem Feld „Schlussrate“
+function zinsAusAnzahl(rest, rate, n) {
+  if (rate * n < rest) return null;
+  if (rate * (n - 1) < rest) return 0;
+  const wert = i => { let w = 0; for (let k = 1; k <= n; k++) w += (k < n ? rate : rate / 2) / (1 + i) ** k; return w; };
+  let a = 0, b = 1;
+  for (let k = 0; k < 60; k++) { const m = (a + b) / 2; if (wert(m) > rest) a = m; else b = m; }
+  return Math.round(a * 120000) / 100;
+}
+
 /* ---------- Haushalt ---------- */
 const summe = l => l.reduce((a, b) => a + b, 0);
 const aktivL = l => (l || []).filter(x => !x.archiviert);
@@ -274,8 +320,9 @@ function erinnerungen() {
     for (const m of offeneRaten(s, plusTage(ende, v))) { const d = faellig(s, m); add(plusTage(d, -v), "Rate: " + s.name, euro(s.rate) + (v ? " fällig am " + datumText(d) : " heute fällig")); } }
   const termine = (p, f) => { for (let m = naechster(p), i = 0; i < 12 && faellig(p, m) <= plusTage(ende, 31); m = plusMonate(m, 1), i++) if (kommtVor(p, m)) f(faellig(p, m)); };
   for (const p of aktivL(D.fixkosten)) { const v = vor(p, E.fix); termine(p, d => add(plusTage(d, -v), p.name, euro(p.betrag) + (v ? " fällig am " + datumText(d) : " heute fällig"))); }
+  for (const b of D.buchungen) if (b.offen) add(plusTage(b.datum, -E.fix), b.notiz || "Ausgabe", euro(b.betrag) + (E.fix ? " fällig am " + datumText(b.datum) : " heute fällig"));
   if (E.gehalt) for (const p of aktivL(D.einnahmen)) termine(p, d => add(d, p.name + " da?", "Eintragen und Extra-Tilgung planen."));
-  if (E.monat) for (const n of [1, 2]) add(plusMonate(jetzt.slice(0, 7), n) + "-01", "Neuer Monat", "Rückblick ansehen und kurz in den Haushaltsplan schauen.");
+  if (E.monat) for (const n of [1, 2]) add(periodeBeginn(plusMonate(periode(jetzt), n)), "Neuer Monat", "Rückblick ansehen und kurz in den Haushaltsplan schauen.");
   if (E.sicherung) { const ls = D.einstellungen.letzteSicherung, f = ls ? plusTage(ls, D.einstellungen.sicherungTage || 14) : jetzt; add(f > jetzt ? f : jetzt, "Sicherung", "Zeit, eine Sicherung zu senden."); }
   const tage = {};
   for (const e of l) (tage[e.tag] = tage[e.tag] || []).push(e);
@@ -306,12 +353,23 @@ async function erinnerungsErlaubnis(fragen) {
   if (s !== "granted" && fragen) s = (await LN.requestPermissions()).display;
   return s;
 }
+// Ausgabe zählt im Monat ihres Datums; offene, schon überfällige zählen im laufenden Monat
+const buchungMonat = b => periode(b.offen && b.datum < heute() ? heute() : b.datum);
+// Ausgabe ohne (aktiven) Topf = Sonderausgabe, z. B. Parkticket
+const istSonder = b => !aktivL(D.toepfe).some(t => t.id === b.topfId);
 function topfStand(m) {
-  const bs = D.buchungen.filter(b => b.datum.slice(0, 7) === m);
+  const bs = D.buchungen.filter(b => buchungMonat(b) === m);
   const toepfe = aktivL(D.toepfe).map(t => ({ t, aus: summe(bs.filter(b => b.topfId === t.id).map(b => b.betrag)) }));
-  const ohne = summe(bs.filter(b => !aktivL(D.toepfe).some(t => t.id === b.topfId)).map(b => b.betrag));
-  const plan = summe(toepfe.map(o => o.t.betrag)), aus = summe(bs.map(b => b.betrag));
-  return { toepfe, ohne, plan, aus, rest: plan - aus, bs };
+  const sonder = bs.filter(istSonder), ohne = summe(sonder.map(b => b.betrag));
+  const plan = summe(toepfe.map(o => o.t.betrag)), aus = summe(toepfe.map(o => o.aus));
+  return { toepfe, sonder, ohne, plan, aus, rest: plan - aus, bs };
+}
+// Was im Monat m wirklich noch frei ist: Plan + zusätzlich bekommen − Sonderausgaben − schon extra getilgt − überzogene Töpfe
+function freiMonat(m = diesePeriode()) {
+  const H = haushalt(), T = topfStand(m), ein = D.eingaenge.filter(e => periode(e.datum) === m);
+  const einmalig = ein.filter(e => !e.einId), dazu = summe(einmalig.map(e => e.betrag)) + summe(ein.filter(e => e.einId && e.soll != null).map(e => e.betrag - e.soll));
+  const extra = summe(D.zahlungen.filter(z => z.art === "sonder" && periode(z.datum) === m).map(z => z.betrag)), ueber = Math.max(0, -T.rest);
+  return { H, T, einmalig, dazu, extra, ueber, frei: H.frei + dazu - T.ohne - extra - ueber };
 }
 function stand() {
   const l = D.schulden.filter(s => !s.archiviert);
@@ -332,13 +390,15 @@ function puenktlichMonate() {
   for (const m of monate) { if (raten.filter(z => z.monat === m).every(rateVoll)) n++; else break; }
   return n;
 }
+// Rate gehört in den eigenen Monat, in dem sie fällig war
+const ratePeriode = z => periode(faellig(schuldNach(z.schuldId) || {}, z.monat));
 function rueckblick(m) {
-  const zs = D.zahlungen.filter(z => z.datum.slice(0, 7) === m);
-  const raten = D.zahlungen.filter(z => z.art === "rate" && z.monat === m);
+  const zs = D.zahlungen.filter(z => periode(z.datum) === m);
+  const raten = D.zahlungen.filter(z => z.art === "rate" && ratePeriode(z) === m);
   const voll = raten.filter(rateVoll).length, T = D.einstellungen.haushaltsbuch ? topfStand(m) : null;
-  const r = { m, getilgt: summe(zs.map(z => z.betrag)), extra: summe(zs.filter(z => z.art === "sonder").map(z => z.betrag)), raten, voll, T, gut: false };
+  const r = { m, getilgt: summe(zs.map(z => z.betrag)), extra: summe(zs.filter(z => z.art === "sonder").map(z => z.betrag)), raten, voll, T, sonder: topfStand(m).ohne, gut: false };
   const ueber = T ? T.toepfe.filter(o => o.aus > o.t.betrag).sort((a, b) => (b.aus - b.t.betrag) - (a.aus - a.t.betrag))[0] : null;
-  if (!raten.length && !r.getilgt && !(T && T.aus)) r.satz = "Für diesen Monat ist nichts eingetragen.";
+  if (!raten.length && !r.getilgt && !(T && T.aus) && !r.sonder) r.satz = "Für diesen Monat ist nichts eingetragen.";
   else if (voll < raten.length) r.satz = "Nicht alle Raten wurden voll bezahlt. Kein Grund aufzugeben: Der nächste Monat zählt.";
   else if (T && T.rest < 0) r.satz = `Raten bezahlt 👍, aber das Budget ist um ${euro(-T.rest)} überzogen.${ueber ? ` Am meisten bei „${ueber.t.name}“.` : ""}`;
   else { r.gut = true; r.satz = `Stark! ${raten.length ? "Alle Raten bezahlt" : "Gut gewirtschaftet"}${T && T.plan ? ` und ${euro(T.rest)} unter dem Budget` : ""}${r.extra ? `, dazu ${euro(r.extra)} extra getilgt` : ""}. 💪`; }
@@ -356,7 +416,7 @@ function meilensteinePruefen() {
 /* ---------- Oberfläche ---------- */
 const h = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 const $ = s => document.querySelector(s);
-const A = { tab: "heute", unter: "liste", id: null, hh: "plan" };
+const A = { tab: "heute", unter: "liste", id: null, hh: "plan", mehr: null, auf: {} };
 const balken = (p, duenn) => `<div class="balken${duenn ? " duenn" : ""}"><i style="width:${Math.max(0, Math.min(100, p))}%"></i></div>`;
 let toastUhr;
 // Geldregen: fallende Scheine und Münzen bei Zahlung oder Gehalt. Bei „weniger Bewegung“ im System aus.
@@ -374,6 +434,10 @@ function geldRegen(viel) {
 }
 function toast(t) { const e = $("#toast"); e.textContent = t; e.classList.add("an"); clearTimeout(toastUhr); toastUhr = setTimeout(() => e.classList.remove("an"), 3200); }
 const schuld = id => D.schulden.find(s => s.id === id);
+// Zins bei mindestens einer offenen Schuld unbekannt: Enddaten sind nur ungefähr (frei werdende Raten wirken auf alle)
+const unklar = () => D.schulden.filter(s => aktiv(s) && s.zinsArt === "unklar");
+const endeText = m => (unklar().length ? "ungefähr " : "") + monatText(m);
+const zinsText = s => s.zinsArt === "unklar" ? "Zins unbekannt" : s.zins ? (s.zinsArt === "etwa" ? "etwa " : "") + prozFeld(s.zins) + " % Zins" : "";
 const sProzent = s => s.ursprung ? Math.max(0, Math.min(100, Math.floor((s.ursprung - s.rest - s.verzug) * 100 / s.ursprung))) : 0;
 
 function render() {
@@ -381,7 +445,14 @@ function render() {
   document.body.dataset.tab = A.tab;
   const f = { heute: () => A.rb ? seiteRueckblick() : seiteHeute(), schulden: () => A.id ? seiteDetail() : A.unter === "plan" ? seitePlan() : seiteSchulden(), haushalt: seiteHaushalt, mehr: seiteMehr }[A.tab];
   $("#seite").innerHTML = f();
+  // neue Seite immer von oben zeigen, beim Neuzeichnen derselben Seite stehen bleiben
+  const wo = [A.tab, A.unter, A.id, A.rb, A.mehr, A.hh].join("|");
+  if (wo !== A.wo) { A.wo = wo; scrollTo(0, 0); }
 }
+// aufgeklappte Zeilen merken, damit sie beim Neuzeichnen offen bleiben
+document.addEventListener("toggle", e => { const k = e.target.dataset && e.target.dataset.auf; if (k) A.auf[k] = e.target.open; }, true);
+const reihe = (k, titel, betrag, inhalt) => `<details class="karte reihe" data-auf="${k}"${A.auf[k] ? " open" : ""}><summary><span>${titel}</span><span>${betrag}</span></summary><div>${inhalt}</div></details>`;
+const sonderListe = l => l.slice().sort((a, b) => a.datum < b.datum ? 1 : -1).map(b => `<div class="eintrag"><span><b>${h(b.notiz || "Sonderausgabe")}</b><div class="leise">${b.offen ? "offen, fällig am " : ""}${datumText(b.datum)}</div></span><span>${euro(b.betrag)} <button class="link" data-a="buchungWeg" data-id="${b.id}" aria-label="Eintrag entfernen">✕</button></span></div>`).join("");
 
 const begruessung = () => { const s = new Date().getHours(); return s < 11 ? "Guten Morgen" : s < 18 ? "Hallo" : "Guten Abend"; };
 const ring = p => `<div class="ring"><svg viewBox="0 0 120 120" aria-hidden="true"><circle cx="60" cy="60" r="50" fill="none" stroke="rgba(255,255,255,.25)" stroke-width="12"/>
@@ -396,79 +467,83 @@ function motivation(st, p) {
   if (st.offen <= 0) return "";
   const z = p.ord.filter(d => d.ende).sort((a, b) => a.ende < b.ende ? -1 : 1)[0], s = z && schuld(z.id);
   const ms = [25, 50, 75, 100].find(n => n > st.prozent), bisMs = ms ? Math.ceil(st.ursprung * ms / 100) - st.getilgt : 0;
-  const pm = puenktlichMonate();
-  let x = "";
-  if (s) x += `<div class="karte ziel klickbar" data-a="oeffnen" data-id="${s.id}"><div class="leise">🎯 Nächstes Ziel</div><div class="zeile"><b>${h(s.name)}</b><b>${euro(s.rest)}</b></div>
-    ${s.ursprung ? balken(sProzent(s)) : ""}<div class="leise">Abbezahlt voraussichtlich ${monatText(z.ende)}${s.ursprung ? " · " + sProzent(s) + " % geschafft" : ""}</div></div>`;
-  const teile = [];
-  if (ms && bisMs > 0) teile.push(`Noch <b>${euro(bisMs)}</b> bis ${ms === 100 ? "schuldenfrei" : ms + " %"}`);
+  const pm = puenktlichMonate(), teile = [];
+  if (ms && bisMs > 0) teile.push(`Noch <b>${euro(bisMs)}</b> bis ${ms === 100 ? "schuldenfrei" : ms + " % von allem"}`);
   if (pm > 0) teile.push(`🔥 <b>${pm} ${pm === 1 ? "Monat" : "Monate"}</b> am Stück pünktlich`);
-  if (teile.length) x += `<div class="karte leise" style="padding:12px 18px">${teile.join("<br>")}</div>`;
-  return x;
+  const t = teile.length ? `<div class="leise">${teile.join("<br>")}</div>` : "";
+  return s ? `<div class="karte ziel klickbar" data-a="oeffnen" data-id="${s.id}"><div class="leise">🎯 Nächstes Ziel</div><div class="zeile"><b>${h(s.name)}</b><b>${euro(s.rest)}</b></div>
+    ${s.ursprung ? balken(sProzent(s)) : ""}<div class="leise" style="margin-bottom:8px">abbezahlt: ${endeText(z.ende)}</div>${t}</div>` : t ? `<div class="karte">${t}</div>` : "";
+}
+// Alles Fällige der nächsten 14 Tage, nach Datum sortiert (Überfälliges steht dadurch oben)
+function faelligListe() {
+  const heu = heute(), bis = plusTage(heu, 14), l = [], add = (d, art, name, betrag, knoepfe, dazu = "") => l.push({ d, html: termin(d, art === "Einnahme" ? "gut" : d < heu ? "alarm" : "", name, euro(betrag), (d < heu && art !== "Einnahme" ? ueberMarke(d) : art + " · " + wannText(d)) + dazu, knoepfe) });
+  for (const s of D.schulden) { const r = offeneRaten(s, bis); if (r.length) add(faellig(s, r[0]), "Rate", s.name, s.rate,
+    `<button class="klein" data-a="bezahlt" data-id="${s.id}">Bezahlt</button><button class="klein zweit" data-a="anders" data-id="${s.id}">Anders …</button>`, r.length > 1 ? ` · noch ${r.length - 1} weitere offen` : ""); }
+  for (const p of aktivL(D.fixkosten)) { const d = faellig(p, naechster(p)); if (d <= bis) add(d, "Feste Kosten", p.name, p.betrag, `<button class="klein" data-a="fixBezahlt" data-id="${p.id}">Bezahlt</button>`); }
+  for (const b of D.buchungen) if (b.offen && b.datum <= bis) add(b.datum, "Sonderausgabe", b.notiz || "Ausgabe", b.betrag, `<button class="klein" data-a="ausgabeBezahlt" data-id="${b.id}">Bezahlt</button>`);
+  for (const e of aktivL(D.einnahmen)) { const d = faellig(e, naechster(e)); if (d <= heu) add(d, "Einnahme", e.name, e.betrag, `<button class="klein" data-a="eingang" data-id="${e.id}">Ist da – eintragen</button>`); }
+  return l.sort((a, b) => a.d < b.d ? -1 : 1);
 }
 function seiteHeute() {
-  if (!D.schulden.length) return `<h1>${begruessung()}!</h1><div class="karte leer"><div style="margin:4px auto 8px;width:72px"><img src="icon-192.png" alt="" width="72" height="72" style="border-radius:20px" onerror="this.remove()"></div><p><b>Schritt für Schritt schuldenfrei.</b></p>
+  if (!D.schulden.length && !hatHaushalt() && !D.buchungen.length) return `<h1>${begruessung()}!</h1><div class="karte leer"><div style="margin:4px auto 8px;width:72px"><img src="icon-192.png" alt="" width="72" height="72" style="border-radius:20px" onerror="this.remove()"></div><p><b>Schritt für Schritt schuldenfrei.</b></p>
     <p class="leise">Trag deine erste Schuld ein. Die App zeigt dir dann, wann du schuldenfrei bist, und erinnert dich an die Raten.</p>
     <div class="knoepfe"><button data-a="neueSchuld">Erste Schuld eintragen</button></div>
     <div class="knoepfe"><button class="zweit" data-a="beispiel">Mit Beispieldaten ausprobieren</button></div></div>`;
-  const st = stand(), p = plan(), bis = plusTage(heute(), 14);
-  const gm = summe(D.zahlungen.filter(z => z.datum.slice(0, 7) === heute().slice(0, 7)).map(z => z.betrag));
-  const fuss = st.offen <= 0 ? `<div class="held-fuss"><b>Schuldenfrei! 🎉 Stark gemacht!</b></div>`
-    : p.unmoeglich ? "" : `<div class="held-fuss" data-a="zumPlan"><span><span class="leise">Schuldenfrei voraussichtlich</span><br><b style="font-size:1.15rem">${monatText(p.ende)}</b></span><span style="font-size:1.6rem">›</span></div>`;
-  let x = `<div class="oben">${new Date(utc(heute())).toLocaleDateString("de-DE", { weekday: "long", day: "numeric", month: "long", timeZone: "UTC" })}</div><h1>${begruessung()}</h1>
-    <div class="karte held"><div class="held-reihe">${ring(st.prozent)}<div><div class="leise">Schon getilgt</div><div class="gross">${euro(st.getilgt)}</div>
-    <div class="leise">noch ${euro(st.offen)} offen</div>${gm ? `<div class="leise" style="margin-top:4px">diesen Monat ${euro(gm)} 💪</div>` : ""}</div></div>${fuss}</div>`;
-  x += motivation(st, p);
-  const vm = plusMonate(heute().slice(0, 7), -1);
-  if (+heute().slice(8) <= 10 && (D.zahlungen.some(z => z.datum.slice(0, 7) === vm || z.monat === vm) || D.buchungen.some(b => b.datum.slice(0, 7) === vm))) {
-    const r = rueckblick(vm);
-    x += `<div class="karte klickbar ${r.gut ? "gut" : ""}" data-a="rb" data-id="${vm}"><div class="leise">Rückblick ${monatText(vm)}</div><div>${r.satz}</div><div class="leise">Ansehen ›</div></div>`;
-  }
-  if (st.offen > 0 && p.unmoeglich) x += `<div class="karte warn"><b>Mit diesen Raten wird nicht alles abbezahlt.</b><div class="leise">Rate erhöhen oder unter Schulden → Tilgungsplan einen Extra-Betrag eintragen.</div></div>`;
-  if (st.rueckstand + st.kosten > 0) x += `<div class="karte alarm"><b>⚠ Rückstand: ${euro(st.rueckstand)}</b>${st.kosten ? `<div>dazu ${euro(st.kosten)} Verzugszins und Gebühren</div>` : ""}
+  const heu = heute(), mon = diesePeriode(), st = stand(), p = plan();
+  let x = `<div class="oben">${new Date(utc(heu)).toLocaleDateString("de-DE", { weekday: "long", day: "numeric", month: "long", timeZone: "UTC" })}</div><h1>${begruessung()}</h1>`;
+
+  // 1. Jetzt zu tun: überfällig bis in 3 Tagen; alles Spätere zum Aufklappen
+  const alle = faelligListe(), bald = plusTage(heu, 3), jetzt = alle.filter(o => o.d <= bald), spaeter = alle.filter(o => o.d > bald);
+  let tun = "";
+  if (st.rueckstand + st.kosten > 0) tun += `<div class="karte alarm"><b>⚠ Rückstand: ${euro(st.rueckstand)}</b>${st.kosten ? `<div>dazu ${euro(st.kosten)} Verzugszins und Gebühren</div>` : ""}
     <div class="leise">Wird bei der nächsten Zahlung zuerst ausgeglichen.</div></div>`;
-  if (hatHaushalt()) {
-    const ein = aktivL(D.einnahmen).map(e => ({ e, d: faellig(e, naechster(e)) })).sort((a, b) => a.d < b.d ? -1 : 1)[0];
-    const naechstes = ein ? `<div class="leise">Nächster Eingang: ${h(ein.e.name)} am ${datumText(ein.d)}</div>` : "";
-    if (D.einstellungen.haushaltsbuch) {
-      const T = topfStand(heute().slice(0, 7));
-      x += `<div class="karte ${T.rest < 0 ? "warn" : ""}"><div class="zeile"><span class="leise">Diesen Monat noch frei</span><button class="klein" data-a="ausgabe">+ Ausgabe</button></div>
-        <div class="gross">${euro(T.rest)}</div>${T.plan ? balken(T.aus * 100 / T.plan) : ""}<div class="leise">${euro(T.aus)} von ${euro(T.plan)} aus den Töpfen ausgegeben</div>${naechstes}</div>`;
-    } else {
-      const H = haushalt();
-      x += `<div class="karte klickbar ${H.frei < 0 ? "warn" : ""}" data-a="tab" data-id="haushalt"><div class="leise">${H.frei >= 0 ? "Laut Haushaltsplan frei pro Monat" : "Im Haushaltsplan fehlen pro Monat"}</div><div class="gross">${euro(Math.abs(H.frei))}</div>${naechstes}</div>`;
-    }
-  }
-  const heu = heute(), fae = [];
-  for (const s of D.schulden) { const l = offeneRaten(s, bis); if (!l.length) continue; const d = faellig(s, l[0]), ueber = d < heu;
-    fae.push({ d, html: termin(d, ueber ? "alarm" : "", s.name, euro(s.rate), `${ueber ? ueberMarke(d) : "Rate · " + wannText(d)}${l.length > 1 ? ` · noch ${l.length - 1} weitere offen` : ""}`,
-      `<button class="klein" data-a="bezahlt" data-id="${s.id}">Bezahlt</button><button class="klein zweit" data-a="betrag" data-id="${s.id}">Anderer Betrag</button><button class="klein zweit" data-a="nicht" data-id="${s.id}">Nicht bezahlt</button>`) }); }
-  for (const p of aktivL(D.fixkosten)) { const d = faellig(p, naechster(p)); if (d > bis) continue;
-    fae.push({ d, html: termin(d, d < heu ? "alarm" : "", p.name, euro(p.betrag), d < heu ? ueberMarke(d) : "Feste Kosten · " + wannText(d), `<button class="klein" data-a="fixBezahlt" data-id="${p.id}">Bezahlt</button>`) }); }
-  for (const e of aktivL(D.einnahmen)) { const d = faellig(e, naechster(e)); if (d > heu) continue;
-    fae.push({ d, html: termin(d, "gut", e.name, euro(e.betrag), "Einnahme · " + wannText(d), `<button class="klein" data-a="eingang" data-id="${e.id}">Ist da – eintragen</button>`) }); }
-  fae.sort((a, b) => a.d < b.d ? -1 : 1);
-  x += `<h2>Fällig in den nächsten 14 Tagen</h2>` + (fae.length ? fae.map(o => o.html).join("") : `<div class="karte leise">Nichts fällig in den nächsten 14 Tagen. 👍</div>`);
+  tun += jetzt.map(o => o.html).join("");
+  if (st.offen > 0 && p.unmoeglich) tun += `<div class="karte warn klickbar" data-a="zumPlan"><b>Mit diesen Raten wird nicht alles abbezahlt.</b><div class="leise">Rate erhöhen oder im Tilgungsplan einen Extra-Betrag eintragen ›</div></div>`;
   const ls = D.einstellungen.letzteSicherung, tage = D.einstellungen.sicherungTage || 14;
-  if (!ls || tageZwischen(ls, heute()) >= tage) x += `<div class="karte warn klickbar" data-a="sichern"><b>Zeit für eine Sicherung</b><div class="leise">${ls ? "Letzte Sicherung am " + datumText(ls) : "Noch keine Sicherung"}. Tippen, um sie per Mail o. Ä. zu senden.</div></div>`;
+  if (!ls || tageZwischen(ls, heu) >= tage) tun += `<div class="karte warn klickbar" data-a="sichern"><b>Zeit für eine Sicherung</b><div class="leise">${ls ? "Letzte Sicherung am " + datumText(ls) : "Noch keine Sicherung"}. Tippen, um sie zu senden.</div></div>`;
+  x += `<h2>Jetzt zu tun</h2>` + (tun || `<div class="karte gut">Alles erledigt 👍</div>`);
+  if (spaeter.length) x += `<details data-auf="spaeter"${A.auf.spaeter ? " open" : ""}><summary>Kommt in den nächsten 14 Tagen (${spaeter.length})</summary>${spaeter.map(o => o.html).join("")}</details>`;
+
+  // 2. Dieser Monat
+  x += `<h2>Dieser Monat</h2>`;
+  const F = freiMonat(), ein = aktivL(D.einnahmen).map(e => ({ e, d: faellig(e, naechster(e)) })).sort((a, b) => a.d < b.d ? -1 : 1)[0];
+  x += ein ? `<div class="karte klickbar ${F.frei < 0 ? "warn" : ""}" data-a="tab" data-id="haushalt"><div class="leise">${F.frei >= 0 ? "Noch frei" : "Es fehlen"} ${imZeitraum(mon)}</div><div class="gross">${euro(Math.abs(F.frei))}</div>
+      ${F.T.ohne ? `<div class="leise">Sonderausgaben von ${euro(F.T.ohne)} schon abgezogen</div>` : ""}
+      ${D.einstellungen.haushaltsbuch && F.T.plan ? balken(F.T.aus * 100 / F.T.plan) + `<div class="leise">Töpfe: ${euro(F.T.aus)} von ${euro(F.T.plan)} ausgegeben</div>` : ""}
+      <div class="leise">Nächster Eingang: ${h(ein.e.name)} am ${datumText(ein.d)}</div></div>`
+    : `<div class="karte klickbar" data-a="tab" data-id="haushalt"><b>Wie viel bleibt dir übrig?</b><div class="leise">Trag unter Haushalt dein Einkommen und deine festen Kosten ein ›</div>${F.T.ohne ? `<div class="leise">Sonderausgaben bisher: ${euro(F.T.ohne)}</div>` : ""}</div>`;
+  const vm = plusMonate(mon, -1);
+  if (tageZwischen(periodeBeginn(mon), heu) < 10 && (D.zahlungen.some(z => periode(z.datum) === vm || (z.art === "rate" && ratePeriode(z) === vm)) || D.buchungen.some(b => buchungMonat(b) === vm))) {
+    const r = rueckblick(vm);
+    x += `<div class="karte klickbar ${r.gut ? "gut" : ""}" data-a="rb" data-id="${vm}"><div class="leise">Rückblick ${zeitraum(vm)}</div><div>${r.satz}</div><div class="leise">Ansehen ›</div></div>`;
+  }
+
+  // 3. Mein Fortschritt
+  x += `<h2>Mein Fortschritt</h2>`;
+  if (!D.schulden.length) return x + `<div class="karte klickbar" data-a="neueSchuld"><b>Noch keine Schuld eingetragen</b><div class="leise">Tippen, um die erste einzutragen ›</div></div>`;
+  const gm = summe(D.zahlungen.filter(z => periode(z.datum) === mon).map(z => z.betrag));
+  const fuss = st.offen <= 0 ? `<div class="held-fuss"><b>Schuldenfrei! 🎉 Stark gemacht!</b></div>`
+    : p.unmoeglich ? "" : `<div class="held-fuss" data-a="zumPlan"><span><span class="leise">Schuldenfrei voraussichtlich</span><br><b style="font-size:1.15rem">${endeText(p.ende)}</b></span><span style="font-size:1.6rem">›</span></div>`;
+  x += `<div class="karte held"><div class="held-reihe">${ring(st.prozent)}<div><div class="leise">Schon getilgt</div><div class="gross">${euro(st.getilgt)}</div>
+    <div class="leise">noch ${euro(st.offen)} offen</div>${gm ? `<div class="leise" style="margin-top:4px">diesen Monat ${euro(gm)} 💪</div>` : ""}</div></div>${fuss}</div>` + motivation(st, p);
   const pk = D.meilensteine.filter(m => m[0] === "p").map(m => `<span class="marke gruen">${m.slice(1)} %</span>`)
     .concat(D.meilensteine.filter(m => m[0] === "m").map(m => `<span class="marke gruen">${m.slice(1)} Monate pünktlich</span>`))
     .concat(D.schulden.filter(s => D.meilensteine.includes("s:" + s.id)).map(s => `<span class="marke gruen">✓ ${h(s.name)}</span>`));
-  if (pk.length) x += `<h2>Erreicht</h2><div class="pokal">${pk.join("")}</div>`;
+  if (pk.length) x += reihe("erreicht", "🏅 Schon erreicht", pk.length, `<div class="pokal">${pk.join("")}</div>`);
   return x;
 }
-
 function seiteRueckblick() {
-  const r = rueckblick(A.rb), jetzt = heute().slice(0, 7);
-  let x = `<button class="link" data-a="rbZu">‹ Zurück</button><h1>Rückblick ${monatText(r.m)}</h1>
-    <div class="zeile" style="margin:-8px 0 12px"><button class="link" data-a="rbMonat" data-id="${plusMonate(r.m, -1)}">‹ ${monatText(plusMonate(r.m, -1))}</button>${r.m < jetzt ? `<button class="link" data-a="rbMonat" data-id="${plusMonate(r.m, 1)}">${monatText(plusMonate(r.m, 1))} ›</button>` : ""}</div>
+  const r = rueckblick(A.rb), jetzt = diesePeriode();
+  let x = `<button class="link" data-a="rbZu">‹ Zurück</button><h1>Rückblick ${zeitraum(r.m)}</h1>
+    <div class="zeile" style="margin:-8px 0 12px"><button class="link" data-a="rbMonat" data-id="${plusMonate(r.m, -1)}">‹ ${zeitraum(plusMonate(r.m, -1))}</button>${r.m < jetzt ? `<button class="link" data-a="rbMonat" data-id="${plusMonate(r.m, 1)}">${zeitraum(plusMonate(r.m, 1))} ›</button>` : ""}</div>
     <div class="karte ${r.gut ? "gut" : r.raten.length || r.getilgt ? "warn" : ""}">${r.satz}</div>
     <div class="karte"><div class="leise">Getilgt in diesem Monat</div><div class="gross">${euro(r.getilgt)}</div>${r.extra ? `<div class="leise">davon ${euro(r.extra)} extra</div>` : ""}</div>`;
   if (r.raten.length) x += `<h2>Raten</h2><div class="karte"><table>${r.raten.map(z => { const s = schuldNach(z.schuldId);
     return `<tr><td>${h(s ? s.name : "?")}</td><td>${!z.betrag ? '<span class="marke rot">nicht bezahlt</span>' : rateVoll(z) ? euro(z.betrag) + " ✓" : euro(z.betrag) + ' <span class="marke">teilweise</span>'}</td></tr>`; }).join("")}</table>
     <div class="leise" style="margin-top:6px">${r.voll} von ${r.raten.length} voll bezahlt</div></div>`;
   if (r.T && r.T.plan) x += `<h2>Budget</h2><div class="karte"><table><tr><th>Topf</th><th>Geplant</th><th>Ausgegeben</th></tr>${r.T.toepfe.map(o => `<tr><td>${h(o.t.name)}</td><td>${euro(o.t.betrag)}</td><td${o.aus > o.t.betrag ? ' style="color:var(--orange);font-weight:700"' : ""}>${euro(o.aus)}</td></tr>`).join("")}
-    ${r.T.ohne ? `<tr><td>Ohne Topf</td><td>–</td><td>${euro(r.T.ohne)}</td></tr>` : ""}<tr><td><b>Zusammen</b></td><td><b>${euro(r.T.plan)}</b></td><td><b>${euro(r.T.aus)}</b></td></tr></table></div>`;
+    <tr><td><b>Zusammen</b></td><td><b>${euro(r.T.plan)}</b></td><td><b>${euro(r.T.aus)}</b></td></tr></table></div>`;
+  if (r.sonder) x += `<h2>Sonderausgaben</h2><div class="karte"><div class="gross">${euro(r.sonder)}</div>${sonderListe(topfStand(r.m).sonder)}</div>`;
   return x;
 }
 function schuldKarte(s) {
@@ -477,7 +552,7 @@ function schuldKarte(s) {
     <div class="zeile"><b>${h(s.name)}</b><b>${euro(s.rest)}</b></div>
     <div class="leise">${h([s.art, s.glaeubiger].filter(Boolean).join(" · "))}</div>
     ${s.ursprung ? balken(sProzent(s), true) : ""}
-    <div class="zeile leise"><span>${s.rate ? euro(s.rate) + " am " + s.tag + "." : "ohne feste Rate"}${s.zins ? " · " + prozFeld(s.zins) + " % Zins" : ""}</span>${r > 0 ? `<span class="marke rot">Rückstand ${euro(r)}</span>` : ueber ? `<span class="marke rot">⚠ Rate überfällig</span>` : s.ursprung ? `<span>${sProzent(s)} %</span>` : ""}</div></div></div></div>`;
+    <div class="zeile leise"><span>${s.rate ? euro(s.rate) + " am " + s.tag + "." : "ohne feste Rate"}${zinsText(s) ? " · " + zinsText(s) : ""}</span>${r > 0 ? `<span class="marke rot">Rückstand ${euro(r)}</span>` : ueber ? `<span class="marke rot">⚠ Rate überfällig</span>` : s.ursprung ? `<span>${sProzent(s)} %</span>` : ""}</div></div></div></div>`;
 }
 const segment = () => `<div class="segment"><button data-a="unter" data-id="liste" class="${A.unter === "liste" ? "an" : ""}">Meine Schulden</button><button data-a="unter" data-id="plan" class="${A.unter === "plan" ? "an" : ""}">Tilgungsplan</button></div>`;
 function seiteSchulden() {
@@ -502,7 +577,7 @@ function seiteDetail() {
   if (!s.archiviert && !fertig(s)) x += `<div class="knoepfe">${offen.length ? `<button data-a="betrag" data-id="${s.id}">Rate für ${monatText(offen[0])} eintragen</button>` : s.rate ? `<button class="zweit" data-a="betrag" data-id="${s.id}">Nächste Rate (${monatText(plusMonate(s.bisMonat, 1))}) vorab eintragen</button>` : ""}<button class="zweit" data-a="sonder" data-id="${s.id}">Sondertilgung</button></div>`;
   x += `<h2>Angaben</h2><div class="karte"><table>
     ${reihe("Art", h(s.art))}${reihe("Gläubiger", h(s.glaeubiger))}${reihe("Monatsrate", s.rate ? euro(s.rate) + " am " + s.tag + "." : "keine")}
-    ${reihe("Zins pro Jahr", s.zins ? prozFeld(s.zins) + " %" : "")}${reihe("Verzugszins pro Jahr", s.verzugszins ? prozFeld(s.verzugszins) + " %" : "")}${reihe("Mahngebühr", s.mahngebuehr ? euro(s.mahngebuehr) : "")}
+    ${reihe("Zins pro Jahr", s.zinsArt === "unklar" ? "unbekannt" : s.zins ? (s.zinsArt === "etwa" ? "etwa " : "") + prozFeld(s.zins) + " %" : "")}${reihe("Verzugszins pro Jahr", s.verzugszins ? prozFeld(s.verzugszins) + " %" : "")}${reihe("Mahngebühr", s.mahngebuehr ? euro(s.mahngebuehr) : "")}
     ${reihe("Bezahlt bis einschließlich", s.rate ? monatText(s.bisMonat) : "")}${reihe("Beginn", datumText(s.beginn))}${reihe("Vereinbartes Ende", datumText(s.ende))}
     ${reihe("Vertrag / Aktenzeichen", h(s.aktenzeichen))}${reihe("Ansprechpartner", h(s.kontakt))}${reihe("Telefon", s.telefon ? `<a href="tel:${h(s.telefon)}">${h(s.telefon)}</a>` : "")}${reihe("E-Mail", s.email ? `<a href="mailto:${h(s.email)}">${h(s.email)}</a>` : "")}
     </table>${s.notiz ? `<p class="leise">${h(s.notiz)}</p>` : ""}</div>
@@ -525,13 +600,15 @@ function seitePlan() {
   const wege = ["schneeball", "lawine"].concat(D.weg === "eigen" ? ["eigen"] : []);
   x += `<div class="karte"><table><tr><th>Weg</th><th>Schuldenfrei</th><th>Zinsen gesamt</th></tr>${wege.map(w => {
     const q = simulieren(D.schulden, w, D.extra, D.reihenfolge);
-    return `<tr class="${D.weg === w ? "an" : ""}"><td>${WEGE[w]}</td><td>${q.unmoeglich ? "nie" : monatText(q.ende)}</td><td>${q.unmoeglich ? "–" : euro(q.zinsen)}</td></tr>`;
+    return `<tr class="${D.weg === w ? "an" : ""}"><td>${WEGE[w]}</td><td>${q.unmoeglich ? "nie" : endeText(q.ende)}</td><td>${q.unmoeglich ? "–" : euro(q.zinsen)}</td></tr>`;
   }).join("")}</table></div>`;
   if (p.unmoeglich) x += `<div class="karte warn"><b>Mit diesen Raten wird nicht alles abbezahlt.</b><div class="leise">Bei mindestens einer Schuld ist die Rate kleiner als die Zinsen oder es gibt keine Rate. Rate erhöhen oder Extra-Betrag eintragen.</div></div>`;
+  const uz = unklar();
+  if (uz.length) x += `<div class="karte leise">Bei ${uz.map(s => `„${h(s.name)}“`).join(", ")} ist der Zins unbekannt. Die App rechnet dort ohne Zinsen, in Wirklichkeit dauert es eher etwas länger. Nachtragen kannst du ihn bei der Schuld unter „Bearbeiten“.</div>`;
   x += `<h2>Reihenfolge</h2>` + p.ord.map((d, i) => {
     const s = schuld(d.id);
     return `<div class="karte"><div class="zeile"><b>${i + 1}. ${h(s.name)}</b>${D.weg === "eigen" ? `<span><button class="klein zweit" data-a="hoch" data-id="${s.id}" aria-label="nach oben">↑</button> <button class="klein zweit" data-a="runter" data-id="${s.id}" aria-label="nach unten">↓</button></span>` : ""}</div>
-      <div class="leise">${d.ende ? "abbezahlt im " + monatText(d.ende) : "wird so nicht abbezahlt"}</div>
+      <div class="leise">${d.ende ? "abbezahlt: " + endeText(d.ende) : "wird so nicht abbezahlt"}</div>
       <details><summary>Monat für Monat</summary><table><tr><th>Monat</th><th>Zahlung</th><th>Zinsen</th><th>Rest</th></tr>${d.verlauf.slice(0, 120).map(v => `<tr><td>${monatText(v.monat)}</td><td>${euro(v.zahlung)}</td><td>${euro(v.zins)}</td><td>${euro(v.rest)}</td></tr>`).join("")}</table></details></div>`;
   }).join("");
   return x;
@@ -540,38 +617,36 @@ function seitePlan() {
 function seiteHaushalt() {
   const hb = D.einstellungen.haushaltsbuch;
   let x = `<h1>Haushalt</h1>`;
-  if (hb) x += `<div class="segment"><button data-a="hh" data-id="plan" class="${A.hh !== "buch" ? "an" : ""}">Monatsplan</button><button data-a="hh" data-id="buch" class="${A.hh === "buch" ? "an" : ""}">Haushaltsbuch</button></div>`;
+  if (hb) x += `<div class="segment"><button data-a="hh" data-id="plan" class="${A.hh !== "buch" ? "an" : ""}">Übersicht</button><button data-a="hh" data-id="buch" class="${A.hh === "buch" ? "an" : ""}">Haushaltsbuch</button></div>`;
   if (hb && A.hh === "buch") return x + seiteBuch();
-  if (!hatHaushalt()) x += `<div class="karte leise">Trag deine Einnahmen, festen Kosten und Töpfe (z. B. Lebensmittel) ein. Die App rechnet aus, was jeden Monat für die Extra-Tilgung frei bleibt.</div>`;
-  else {
-    const H = haushalt();
-    x += `<div class="karte ${H.frei >= 0 ? "gut" : "warn"}"><div class="leise">${H.frei >= 0 ? "Frei für Extra-Tilgung" : "Es fehlen"} pro Monat</div><div class="gross">${euro(Math.abs(H.frei))}</div>
-      <table style="margin-top:8px"><tr><td>Einnahmen</td><td>${euro(H.ein)}</td></tr><tr><td>− feste Kosten</td><td>${euro(H.fix)}</td></tr><tr><td>− Raten</td><td>${euro(H.raten)}</td></tr><tr><td>− Töpfe</td><td>${euro(H.toepfe)}</td></tr></table>
-      ${H.frei < 0 ? `<div class="leise" style="margin-top:8px">Tipp: Töpfe verkleinern oder feste Kosten prüfen (Verträge, Abos).</div>` : ""}
-      ${H.frei > 0 && D.schulden.some(aktiv) && D.extra !== H.frei ? `<div class="knoepfe"><button class="klein" data-a="extraVomHaushalt">${euro(H.frei)} als Extra in den Tilgungsplan</button></div>` : ""}</div>`;
-  }
-  const liste = (art, titel, plus) => {
-    const l = aktivL(art === "ein" ? D.einnahmen : D.fixkosten);
-    return `<h2>${titel}</h2>` + l.map(p => { const m = naechster(p); return `<div class="karte klickbar" data-a="posten" data-art="${art}" data-id="${p.id}"><div class="zeile"><b>${h(p.name)}</b><b>${euro(p.betrag)}</b></div>
-      <div class="leise">${RHY_TEXT[p.rhythmus]} am ${p.tag}.${p.rhythmus !== "monatlich" ? " (" + euro(schnitt(p)) + " im Monat)" : ""} · nächstes Mal ${datumText(faellig(p, m))}</div></div>`; }).join("")
-      + `<div class="knoepfe"><button class="zweit" data-a="neuPosten" data-art="${art}">${plus}</button></div>`;
-  };
-  x += liste("ein", "Einnahmen", "+ Einnahme") + liste("fix", "Feste Kosten", "+ Feste Kosten");
-  x += `<h2>Töpfe fürs Monatsbudget</h2><div class="leise" style="margin-bottom:8px">Für alles, was nicht fest ist: Lebensmittel, Tanken, Freizeit …</div>`
-    + aktivL(D.toepfe).map(t => `<div class="karte klickbar" data-a="topf" data-id="${t.id}"><div class="zeile"><b>${h(t.name)}</b><b>${euro(t.betrag)}</b></div></div>`).join("")
-    + `<div class="knoepfe"><button class="zweit" data-a="neuTopf">+ Topf</button></div>`;
-  x += `<div class="knoepfe"><button class="zweit" data-a="rb" data-id="${plusMonate(heute().slice(0, 7), -1)}">Monatsrückblick ansehen</button></div>`;
-  if (!hb) x += `<p class="leise">Einzelne Ausgaben eintragen? Unter Mehr das Haushaltsbuch einschalten.</p>`;
-  return x;
-}
-function seiteBuch() {
-  const m = heute().slice(0, 7), T = topfStand(m);
-  let x = `<div class="karte ${T.rest >= 0 ? "" : "warn"}"><div class="leise">${monatText(m)}: noch frei</div><div class="gross">${euro(T.rest)}</div>
+  const F = freiMonat(), H = F.H, mon = imZeitraum(diesePeriode());
+  if (!aktivL(D.einnahmen).length) x += `<div class="karte"><b>So geht's</b><div class="leise">Tippe unten auf eine Zeile und trag zuerst dein Einkommen ein, dann deine festen Kosten. Die App rechnet aus, was jeden Monat übrig bleibt.</div></div>`;
+  else x += `<div class="karte ${F.frei >= 0 ? "gut" : "warn"}"><div class="leise">${F.frei >= 0 ? "Noch frei" : "Es fehlen"} ${mon}</div><div class="gross">${euro(Math.abs(F.frei))}</div>
+      <div class="leise">${F.frei < 0 ? "Tipp: Töpfe verkleinern oder feste Kosten prüfen (Verträge, Abos)." : "Das bleibt, wenn alles aus der Liste unten bezahlt ist."}</div></div>`;
+  // Einmal nachfragen, wenn das größte monatliche Einkommen nicht am 1. kommt
+  const lohn = D.einstellungen.monatStart ? null : aktivL(D.einnahmen).filter(e => e.rhythmus === "monatlich").sort((a, b) => b.betrag - a.betrag)[0];
+  if (lohn && lohn.tag > 1 && lohn.tag <= 28) x += `<div class="karte"><b>Wann beginnt dein Monat?</b><div class="leise">„${h(lohn.name)}“ kommt am ${lohn.tag}. Soll dein Monat auch dann beginnen? Budget, Ausgaben und Rückblick richten sich danach.</div>
+    <div class="knoepfe"><button class="klein" data-a="monatStart" data-id="${lohn.tag}">Ja, am ${lohn.tag}.</button><button class="klein zweit" data-a="monatStart" data-id="1">Nein, am 1.</button></div></div>`;
+  const posten = art => aktivL(art === "ein" ? D.einnahmen : D.fixkosten).map(p => `<div class="eintrag klickbar" data-a="posten" data-art="${art}" data-id="${p.id}"><span><b>${h(p.name)}</b><div class="leise">${RHY_TEXT[p.rhythmus]}, nächstes Mal ${datumText(faellig(p, naechster(p)))}${p.rhythmus !== "monatlich" ? "<br>im Schnitt " + euro(schnitt(p)) + " im Monat" : ""}</div></span><span>${euro(p.betrag)} ›</span></div>`).join("");
+  const plus = (a, text, art = "") => `<div class="knoepfe"><button class="zweit klein" data-a="${a}" data-art="${art}">${text}</button></div>`;
+  const minus = c => c ? "− " + euro(c) : euro(0);
+  x += reihe("ein", "Einnahmen", euro(H.ein + F.dazu), posten("ein") + F.einmalig.map(e => `<div class="eintrag"><span><b>${h(e.name || "Einmalig bekommen")}</b><div class="leise">einmalig, ${datumText(e.datum)}</div></span><span>${euro(e.betrag)} <button class="link" data-a="geldWeg" data-id="${e.id}" aria-label="Eintrag entfernen">✕</button></span></div>`).join("") + plus("geldWahl", "+ Geld bekommen") + plus("neuPosten", "+ Regelmäßige Einnahme", "ein"));
+  x += reihe("fix", "Feste Kosten", minus(H.fix), `<div class="leise">Was regelmäßig abgeht: Miete, Strom, Handy …</div>` + posten("fix") + plus("neuPosten", "+ Feste Kosten", "fix"));
+  x += reihe("raten", "Raten", minus(H.raten), D.schulden.filter(s => aktiv(s) && s.rate).map(s => `<div class="eintrag klickbar" data-a="oeffnen" data-id="${s.id}"><span><b>${h(s.name)}</b><div class="leise">am ${s.tag}. jeden Monat</div></span><span>${euro(s.rate)} ›</span></div>`).join("") || `<div class="leise">Keine Schuld mit fester Rate.</div>`);
+  x += reihe("toepfe", "Töpfe", minus(H.toepfe), `<div class="leise">Geld, das du jeden Monat einplanst: Lebensmittel, Tanken, Freizeit …</div>` + F.T.toepfe.map(o => `<div class="eintrag klickbar" data-a="topf" data-id="${o.t.id}"><span><b>${h(o.t.name)}</b>${hb ? `<div class="leise">${o.aus > o.t.betrag ? "überzogen um " + euro(o.aus - o.t.betrag) : "noch " + euro(o.t.betrag - o.aus)}</div>` : ""}</span><span>${euro(o.t.betrag)} ›</span></div>`).join("") + plus("neuTopf", "+ Topf"));
+  x += reihe("sonder", "Sonderausgaben", minus(F.T.ohne), `<div class="leise">Einmaliges ${mon}, z. B. ein Parkticket oder eine Reparatur.</div>` + sonderListe(F.T.sonder) + plus("ausgabe", "+ Ausgabe"));
+  if (F.extra) x += `<div class="karte zeile"><span>Extra getilgt 💪</span><b>− ${euro(F.extra)}</b></div>`;
+  if (F.ueber) x += `<div class="karte warn zeile"><span>Töpfe überzogen</span><b>− ${euro(F.ueber)}</b></div>`;
+  if (H.frei > 0 && D.schulden.some(aktiv) && D.extra !== H.frei) x += `<div class="karte"><b>Schneller schuldenfrei?</b><div class="leise">In einem normalen Monat bleiben ${euro(H.frei)} übrig. Du kannst sie im Tilgungsplan als Extra-Betrag einplanen.</div><div class="knoepfe"><button class="klein" data-a="extraVomHaushalt">${euro(H.frei)} einplanen</button></div></div>`;
+  return x + `<button class="menue" data-a="rb" data-id="${plusMonate(diesePeriode(), -1)}"><span>Monatsrückblick ansehen</span></button>`;
+}function seiteBuch() {
+  const m = diesePeriode(), T = topfStand(m);
+  let x = `<div class="karte ${T.rest >= 0 ? "" : "warn"}"><div class="leise">Noch in den Töpfen ${imZeitraum(m)}</div><div class="gross">${euro(T.rest)}</div>
     ${T.plan ? balken(T.aus * 100 / T.plan) : ""}<div class="leise">${euro(T.aus)} von ${euro(T.plan)} ausgegeben</div>
     <div class="knoepfe"><button data-a="ausgabe">+ Ausgabe</button></div></div>`;
   x += T.toepfe.map(o => `<div class="karte"><div class="zeile"><b>${h(o.t.name)}</b><span class="${o.aus > o.t.betrag ? "marke" : "leise"}">noch ${euro(o.t.betrag - o.aus)}</span></div>${balken(o.t.betrag ? o.aus * 100 / o.t.betrag : 100, true)}<div class="leise">${euro(o.aus)} von ${euro(o.t.betrag)}</div></div>`).join("");
-  if (T.ohne) x += `<div class="karte"><div class="zeile"><b>Ohne Topf</b><span>${euro(T.ohne)}</span></div></div>`;
-  x += `<h2>Ausgaben im ${monatText(m)}</h2>` + (T.bs.length ? `<div class="karte"><table>${T.bs.slice().reverse().map(b => {
+  if (T.ohne) x += `<div class="karte"><div class="zeile"><b>Sonderausgaben</b><span>${euro(T.ohne)}</span></div></div>`;
+  x += `<h2>Alle Ausgaben ${imZeitraum(m)}</h2>` + (T.bs.length ? `<div class="karte"><table>${T.bs.slice().reverse().map(b => {
     const t = D.toepfe.find(t => t.id === b.topfId);
     return `<tr><td>${datumText(b.datum).slice(0, 6)} ${h(b.notiz || (t ? t.name : "Ausgabe"))}<div class="leise">${t && b.notiz ? h(t.name) : ""}</div></td><td>${euro(b.betrag)} <button class="link" data-a="buchungWeg" data-id="${b.id}" aria-label="Eintrag entfernen">✕</button></td></tr>`;
   }).join("")}</table></div>` : `<div class="karte leise">Noch nichts eingetragen.</div>`);
@@ -595,23 +670,31 @@ function seiteErinnerung() {
     ${naechste.length ? `<details><summary>Die nächsten Erinnerungen</summary><table>${naechste.map(e => `<tr><td>${datumText(e.at.slice(0, 10))} ${e.at.slice(11)}</td><td style="text-align:left">${h(e.titel)}<div class="leise">${h(e.text)}</div></td></tr>`).join("")}</table></details>` : ""}</div>`;
 }
 function seiteMehr() {
-  const e = D.einstellungen;
-  return `<h1>Mehr</h1>
-    <h2>Erinnerungen</h2>${seiteErinnerung()}
-    <h2>Sicherung</h2><div class="karte"><div class="leise">Deine Daten liegen nur auf diesem Gerät. Schick dir regelmäßig eine Sicherung, z. B. per Mail an den PC. Dort kannst du sie in derselben App im Browser öffnen.</div>
+  const e = D.einstellungen, E = eriEinst();
+  const S = {
+    erinnerung: ["Erinnerungen", E.an ? `an, um ${E.uhrzeit} Uhr` : "aus", seiteErinnerung],
+    sicherung: ["Sicherung", e.letzteSicherung ? "zuletzt am " + datumText(e.letzteSicherung) : "noch keine", () => `<div class="karte"><div class="leise">Deine Daten liegen nur auf diesem Gerät. Schick dir regelmäßig eine Sicherung, z. B. per Mail an den PC. Dort kannst du sie in derselben App im Browser öffnen.</div>
     <p>${e.letzteSicherung ? "Letzte Sicherung: " + datumText(e.letzteSicherung) : "Noch keine Sicherung."}</p>
     <div class="knoepfe"><button data-a="sichern">Sicherung senden</button><button class="zweit" data-a="einlesen">Sicherung einlesen</button></div>
-    <label for="sTage">An Sicherung erinnern alle … Tage</label><div class="zeile"><input id="sTage" type="number" min="1" max="90" value="${e.sicherungTage || 14}"><button class="klein" data-a="sTage">Übernehmen</button></div></div>
-    <h2>Schuldarten</h2><div class="karte"><div class="leise">Umbenennen, ergänzen oder leeren (leere Zeilen fallen weg). Bestehende Schulden behalten ihre Art.</div>
-    ${D.arten.concat([""]).map((a, i) => `<input class="art" data-i="${i}" value="${h(a)}" placeholder="neue Art …" style="margin-top:8px">`).join("")}
-    <div class="knoepfe"><button class="klein" data-a="arten">Schuldarten speichern</button></div></div>
-    <h2>Haushalt</h2><div class="karte"><label style="display:flex;gap:10px;align-items:center;color:var(--text);margin:0"><input type="checkbox" data-a="hbToggle" ${e.haushaltsbuch ? "checked" : ""} style="width:22px;height:22px">Haushaltsbuch nutzen</label>
-    <div class="leise" style="margin-top:6px">Damit trägst du einzelne Ausgaben ein und siehst, was in jedem Topf noch übrig ist. Ohne Haushaltsbuch reicht der Monatsplan.</div></div>
-    <h2>Neu anfangen</h2><div class="karte"><div class="leise">Leert die App, z. B. nach dem Ausprobieren mit Beispieldaten. Die bisherigen Daten werden beiseitegelegt, nicht gelöscht.</div>
-    <div class="knoepfe"><button class="zweit" data-a="neuAnfangen">Neu anfangen</button></div></div>
-    <h2>Über</h2><div class="karte leise">Schuldenfrei 1.2 (Schulden, Tilgungsplan, Haushalt, Erinnerungen, Monatsrückblick). Die App rechnet Zinsen nur nach; maßgeblich sind die Abrechnungen deiner Gläubiger.</div>`;
+    <label for="sTage">An Sicherung erinnern alle … Tage</label><div class="zeile"><input id="sTage" type="number" min="1" max="90" value="${e.sicherungTage || 14}"><button class="klein" data-a="sTage">Übernehmen</button></div></div>`],
+    monat: ["Monatsanfang", `am ${monatStart()}.`, () => `<div class="karte"><label for="mStart" style="margin-top:0">Mein Monat beginnt am</label><select id="mStart">${Array.from({ length: 28 }, (_, i) => `<option value="${i + 1}"${i + 1 === monatStart() ? " selected" : ""}>${i + 1}.${i ? "" : " (normaler Kalendermonat)"}</option>`).join("")}</select>
+    <div class="hilfe">Am besten der Tag, an dem dein Gehalt kommt. Kommt es erst am 29., 30. oder 31., nimm den 1.</div>
+    <div class="knoepfe"><button class="klein" data-a="monatStart">Übernehmen</button></div>
+    <p>Dein Monat läuft gerade vom <b>${datumText(periodeBeginn(diesePeriode()))}</b> bis <b>${datumText(periodeEnde(diesePeriode()))}</b>.</p>
+    <div class="leise">Danach richten sich „Noch frei“, Ausgaben, Töpfe und Rückblick. Raten und feste Kosten bleiben an ihrem Tag fällig.</div></div>`],
+    buch: ["Haushaltsbuch", e.haushaltsbuch ? "an" : "aus", () => `<div class="karte"><label style="display:flex;gap:10px;align-items:center;color:var(--text);margin:0"><input type="checkbox" data-a="hbToggle" ${e.haushaltsbuch ? "checked" : ""} style="width:22px;height:22px">Haushaltsbuch nutzen</label>
+    <div class="leise" style="margin-top:6px">Damit trägst du auch tägliche Ausgaben ein und siehst, was in jedem Topf noch übrig ist. Sonderausgaben wie ein Parkticket gehen immer, auch ohne Haushaltsbuch.</div></div>`],
+    arten: ["Schuldarten", D.arten.length + " Arten, z. B. " + D.arten[0], () => `<div class="karte"><div class="leise">Umbenennen, ergänzen oder leeren (leere Zeilen fallen weg). Bestehende Schulden behalten ihre Art.</div>
+    ${D.arten.concat([""]).map((a, i) => `<input class="art" data-i="${i}" value="${h(a)}" placeholder="neue Art …" aria-label="Schuldart ${i + 1}" style="margin-top:8px">`).join("")}
+    <div class="knoepfe"><button class="klein" data-a="arten">Schuldarten speichern</button></div></div>`],
+    neu: ["Neu anfangen", "App leeren, alte Daten werden beiseitegelegt", () => `<div class="karte"><div class="leise">Leert die App, z. B. nach dem Ausprobieren mit Beispieldaten. Die bisherigen Daten werden beiseitegelegt, nicht gelöscht.</div>
+    <div class="knoepfe"><button class="zweit" data-a="neuAnfangen">Neu anfangen</button></div></div>`],
+    ueber: ["Über die App", "Version 1.4", () => `<div class="karte leise">Schuldenfrei 1.4 (Schulden, Tilgungsplan, Haushalt, Erinnerungen, Monatsrückblick). Die App rechnet Zinsen nur nach; maßgeblich sind die Abrechnungen deiner Gläubiger.</div>`]
+  };
+  const s = S[A.mehr];
+  if (s) return `<button class="link" data-a="mehr">‹ Zurück</button><h1>${s[0]}</h1>${s[2]()}`;
+  return `<h1>Mehr</h1>` + Object.keys(S).map(k => `<button class="menue" data-a="mehr" data-id="${k}"><span>${S[k][0]}<small>${h(S[k][1])}</small></span></button>`).join("");
 }
-
 /* ---------- Dialoge ---------- */
 let dlgFn = null, dlgExtra = null;
 // extra = { text, fn }: dritter Knopf, z. B. „Entfernen“
@@ -620,6 +703,12 @@ function dialog(html, fn, ok = "Speichern", extra = null) {
   f.innerHTML = html + `<div class="fehler" id="dlgFehler"></div><div class="knoepfe"><button value="ok">${ok}</button><button class="zweit" value="abbruch" formnovalidate>Abbrechen</button></div>`
     + (extra ? `<div class="knoepfe"><button class="zweit" value="extra" formnovalidate>${extra.text}</button></div>` : "");
   dlgFn = fn; dlgExtra = extra; $("#dlg").showModal();
+}
+// Auswahl: große Knöpfe, jeder löst eine Aktion aus. wege = [[aktion, id, titel, erklärung, art]]
+function auswahl(titel, wege) {
+  $("#dlgForm").innerHTML = `<h2>${titel}</h2><div class="wahl">${wege.map(([a, id, t, u, art]) => `<button type="button" data-a="${a}" data-id="${id || ""}" data-art="${art || ""}"><b>${h(t)}</b><span>${h(u)}</span></button>`).join("")}</div>
+    <div class="knoepfe"><button class="zweit" value="abbruch" formnovalidate>Abbrechen</button></div>`;
+  $("#dlg").showModal();
 }
 $("#dlgForm").addEventListener("submit", e => {
   e.preventDefault();
@@ -631,42 +720,91 @@ $("#dlgForm").addEventListener("submit", e => {
 });
 const feld = (name, text, wert = "", art = "text", extra = "") => `<label for="f_${name}">${text}</label><input id="f_${name}" name="${name}" type="${art}" value="${h(wert)}" ${art === "text" && /betrag|rate|rest|ursprung|zins|gebuehr|rueck/.test(name) ? 'inputmode="decimal"' : ""} ${extra}>`;
 
+const hilfe = t => `<div class="hilfe">${t}</div>`;
+const ZINSFRAGE = { satz: "Ich kenne den Zinssatz", an: "Ich sehe, wie viel ankommt", ende: "Ich kenne die letzte Rate", frei: "Es gibt keine Zinsen", unklar: "Das weiß ich nicht" };
+const prozText = z => z.toLocaleString("de-DE", { maximumFractionDigits: 2 }) + " %";
+// Antwort auf die Zinsfrage auswerten: { zins, art, info } oder { fehler }. g = Feld lesen, naechste = nächste offene Rate (Monat)
+function zinsEingabe(g, naechste) {
+  const w = g("zinsart"), rest = cent(g("rest")), rate = cent(g("rate"));
+  if (w === "frei") return { zins: 0, art: "frei", info: "Zum Beispiel bei Geld von Freunden oder einer 0-%-Finanzierung." };
+  if (w === "unklar") return { zins: 0, art: "unklar", info: "Kein Problem. Die App rechnet erst einmal ohne Zinsen, das Enddatum ist dann nur ungefähr. Du kannst den Zins später nachtragen. Er steht im Vertrag, oft als „Sollzins“, oder du fragst bei der Bank nach." };
+  if (w === "satz") { const z = zahl(g("zins"));
+    if (z == null || z < 0 || z > 100) return { fehler: "Trag den Zinssatz ein, z. B. 6,9. Er steht im Vertrag, oft als „Sollzins“." };
+    return { zins: z, art: z ? "satz" : "frei", info: rest > 0 && z ? `Das sind im Moment etwa ${euro(Math.round(rest * z / 1200))} Zinsen im Monat.` : "" }; }
+  if (w !== "an" && w !== "ende") return { fehler: "Wähle aus, was du über die Zinsen weißt." };
+  if (!(rest > 0) || !(rate > 0)) return { fehler: "Trag zuerst oben den Restbetrag und die Monatsrate ein." };
+  let z;
+  if (w === "an") { const an = cent(g("angekommen"));
+    if (an == null || an <= 0) return { fehler: "Beispiel: 50,00 € werden abgebucht, beim Kredit stehen 46,80 €. Dann trägst du hier 46,80 ein. Die 3,20 € Unterschied sind Zinsen." };
+    if (an > rate) return { fehler: "Es kann nicht mehr ankommen, als abgebucht wird. Bitte prüfe Monatsrate und angekommenen Betrag." };
+    z = zinsAusAngekommen(rest, rate, an);
+    if (z > 100) return { fehler: "Das ergäbe über 100 % Zinsen im Jahr. Bitte prüfe die Beträge." };
+    return { zins: z, art: z ? "etwa" : "frei", info: `${euro(rate)} − ${euro(an)} = ${euro(rate - an)} Zinsen im Monat. Das sind etwa <b>${prozText(z)} im Jahr</b>.${z > 20 ? " Das ist viel. Vielleicht steckt auch eine Gebühr oder Versicherung darin, schau am besten im Vertrag nach." : ""}` };
+  }
+  const l = g("letzte"), n = /^\d{4}-\d{2}$/.test(l) ? monateZwischen(naechste, l) + 1 : 0;
+  if (!l) return { fehler: "Wähle den Monat, in dem du die letzte Rate zahlst. Er steht im Vertrag oder Tilgungsplan." };
+  if (n < 1 || n > 600) return { fehler: "Die letzte Rate muss nach der nächsten offenen Rate liegen." };
+  z = zinsAusAnzahl(rest, rate, n);
+  if (z == null) return { fehler: `Bis dahin zahlst du nur ${n} × ${euro(rate)} = ${euro(n * rate)}. Das reicht nicht für den Restbetrag. Vielleicht gibt es eine größere Schlussrate, dann wähle „Das weiß ich nicht“.` };
+  if (z > 100) return { fehler: "Das ergäbe über 100 % Zinsen im Jahr. Bitte prüfe Restbetrag, Rate und Monat." };
+  return { zins: z, art: z ? "etwa" : "frei", info: `Noch ${n} ${n === 1 ? "Rate" : "Raten"}. ${z ? `Das passt zu etwa <b>${prozText(z)} Zinsen im Jahr</b>.` : "Das passt zu einer Schuld ohne Zinsen."}` };
+}
+// beim Tippen: passendes Feld zeigen und das Ergebnis gleich ausrechnen
+const dlgFeld = k => { const e = $("#dlgForm").elements[k]; return e ? e.value.trim() : ""; };
+function zinsVorschau() {
+  const f = $("#zinsInfo"); if (!f) return;
+  const w = dlgFeld("zinsart"), r = zinsEingabe(dlgFeld, dlgFeld("erster") || f.dataset.naechste);
+  document.querySelectorAll("#dlgForm [data-zins]").forEach(d => d.hidden = d.dataset.zins !== w);
+  f.innerHTML = w ? r.info || r.fehler || "" : "Den genauen Zinssatz brauchst du nicht. Wähle einfach, was du weißt.";
+}
+$("#dlgForm").addEventListener("input", zinsVorschau);
+
 function schuldDialog(s) {
   const n = !s; s = s || { tag: 1, art: D.arten[0] };
   const arten = D.arten.includes(s.art) || !s.art ? D.arten : D.arten.concat([s.art]);
+  const dieser = heute().slice(0, 7), naechste = n ? dieser : plusMonate(s.bisMonat, 1), wahl = n ? "" : s.zinsArt === "unklar" ? "unklar" : s.zins ? "satz" : "frei";
   dialog(`<h2>${n ? "Neue Schuld" : "Schuld bearbeiten"}</h2>
-    ${feld("name", "Bezeichnung *", s.name, "text", 'required placeholder="z. B. Ratenkredit Auto"')}
+    ${feld("name", "Wie heißt die Schuld? *", s.name, "text", 'required placeholder="z. B. Ratenkredit Auto"')}
+    ${feld("rest", "Wie viel ist heute noch offen? (€) *", centFeld(s.rest), "text", "required")}${hilfe("Steht in der Banking-App oder auf dem letzten Kontoauszug. Du kannst den Betrag jederzeit anpassen.")}
+    <div class="zwei"><div>${feld("rate", "Monatsrate (€)", centFeld(s.rate))}</div><div>${feld("tag", "Abgebucht am (Tag)", s.tag, "number", 'min="1" max="31"')}</div></div>${hilfe("Der volle Betrag, der von deinem Konto abgeht. Leer lassen, wenn es keine feste Rate gibt.")}
+    ${n ? feld("erster", "Welche Rate musst du als Nächstes zahlen?", dieser, "month") + hilfe(`${monatText(dieser)} schon bezahlt? Dann wähle ${monatText(plusMonate(dieser, 1))}.`) : ""}
+    <label for="f_zinsart">Was weißt du über die Zinsen? *</label><select id="f_zinsart" name="zinsart" required>${n ? '<option value="">Bitte auswählen …</option>' : ""}${Object.keys(ZINSFRAGE).map(k => `<option value="${k}"${k === wahl ? " selected" : ""}>${ZINSFRAGE[k]}</option>`).join("")}</select>
+    <div data-zins="satz">${feld("zins", "Zinssatz pro Jahr (%)", prozFeld(s.zins), "text", 'placeholder="z. B. 6,9"')}</div>
+    <div data-zins="an">${feld("angekommen", "So viel kommt beim Kredit an (€)", "", "text", 'inputmode="decimal" placeholder="z. B. 46,80"')}</div>
+    <div data-zins="ende">${feld("letzte", "Monat der letzten Rate", (s.ende || "").slice(0, 7), "month")}</div>
+    <div class="hilfe" id="zinsInfo" data-naechste="${naechste}" aria-live="polite"></div>
+    <details><summary>Weitere Angaben (freiwillig)</summary>
     <label for="f_art">Art</label><select id="f_art" name="art">${arten.map(a => `<option${a === s.art ? " selected" : ""}>${h(a)}</option>`).join("")}</select>
-    ${feld("glaeubiger", "Gläubiger", s.glaeubiger, "text", 'placeholder="Bank, Firma oder Person"')}
-    <div class="zwei"><div>${feld("rest", "Restbetrag heute (€) *", centFeld(s.rest), "text", "required")}</div><div>${feld("ursprung", "Ursprünglich (€)", centFeld(s.ursprung), "text", 'placeholder="für den Fortschritt"')}</div></div>
-    <div class="zwei"><div>${feld("rate", "Monatsrate (€)", centFeld(s.rate))}</div><div>${feld("tag", "Fällig am (Tag)", s.tag, "number", 'min="1" max="31"')}</div></div>
-    ${feld("zins", "Zins pro Jahr (%)", prozFeld(s.zins), "text", 'placeholder="0 bei zinsfrei"')}
-    ${n ? feld("erster", "Erste noch offene Rate im Monat", plusMonate(heute().slice(0, 7), 0), "month") : ""}
-    <details><summary>Weitere Angaben</summary>
-    <div class="zwei"><div>${feld("verzugszins", "Verzugszins pro Jahr (%)", prozFeld(s.verzugszins), "text", 'placeholder="aus Vertrag/Mahnung"')}</div><div>${feld("mahngebuehr", "Mahngebühr je Monat (€)", centFeld(s.mahngebuehr))}</div></div>
-    ${feld("rueckstand", "Bereits bestehender Rückstand (€)", centFeld(s.rueckstand))}
+    ${feld("glaeubiger", "Bei wem? (Gläubiger)", s.glaeubiger, "text", 'placeholder="Bank, Firma oder Person"')}
+    ${feld("ursprung", "Wie hoch war die Schuld am Anfang? (€)", centFeld(s.ursprung))}${hilfe("Damit zeigt die App, wie viel du schon geschafft hast.")}
+    ${feld("rueckstand", "Bist du im Rückstand? Wie viel? (€)", centFeld(s.rueckstand))}${hilfe("Raten, die du schon hättest zahlen müssen.")}
+    <div class="zwei"><div>${feld("verzugszins", "Verzugszins pro Jahr (%)", prozFeld(s.verzugszins))}</div><div>${feld("mahngebuehr", "Mahngebühr je Monat (€)", centFeld(s.mahngebuehr))}</div></div>${hilfe("Nur wenn du zu spät zahlst. Steht im Vertrag oder in der Mahnung.")}
     <div class="zwei"><div>${feld("beginn", "Beginn", s.beginn, "date")}</div><div>${feld("ende", "Vereinbartes Ende", s.ende, "date")}</div></div>
     ${feld("vorlauf", "Erinnern … Tage vor der Rate (leer = Standard)", s.vorlauf == null ? "" : s.vorlauf, "number", 'min="0" max="30"')}
     ${feld("aktenzeichen", "Vertragsnummer / Aktenzeichen", s.aktenzeichen)}${feld("kontakt", "Ansprechpartner", s.kontakt)}
     <div class="zwei"><div>${feld("telefon", "Telefon", s.telefon, "tel")}</div><div>${feld("email", "E-Mail", s.email, "email")}</div></div>
     <label for="f_notiz">Notizen</label><textarea id="f_notiz" name="notiz" rows="3">${h(s.notiz)}</textarea></details>`, fd => {
     const g = k => (fd.get(k) || "").trim();
-    const rest = cent(g("rest")), rate = cent(g("rate")) || 0, zins = zahl(g("zins")) || 0, tag = Math.round(zahl(g("tag")) || 1);
-    if (!g("name")) return "Bitte eine Bezeichnung eintragen.";
-    if (rest == null || rest < 0) return "Bitte den Restbetrag als Zahl eintragen, z. B. 1250,00.";
-    if (tag < 1 || tag > 31) return "Fällig am: ein Tag von 1 bis 31.";
-    if (zins < 0 || zins > 100) return "Der Zins sieht nicht richtig aus.";
+    const rest = cent(g("rest")), rate = cent(g("rate")) || 0, tag = Math.round(zahl(g("tag")) || 1), erster = g("erster") || naechste;
+    if (!g("name")) return "Bitte einen Namen für die Schuld eintragen.";
+    if (rest == null || rest < 0) return "Bitte den offenen Betrag als Zahl eintragen, z. B. 1250,00.";
+    if (rate < 0) return "Die Monatsrate kann nicht negativ sein.";
+    if (tag < 1 || tag > 31) return "Abgebucht am: ein Tag von 1 bis 31.";
+    const Z = zinsEingabe(g, erster);
+    if (Z.fehler) return Z.fehler;
     const rueck = cent(g("rueckstand")) || 0;
-    if (rueck > rest) return "Der Rückstand kann nicht größer als der Restbetrag sein.";
-    const t = n ? { id: neueId(), verzug: 0, verzugDatum: null, bisMonat: plusMonate(g("erster") || heute().slice(0, 7), -1), archiviert: false } : s;
-    Object.assign(t, { name: g("name"), art: g("art"), glaeubiger: g("glaeubiger"), rest, ursprung: cent(g("ursprung")) || (n ? rest : s.ursprung || rest), rate, tag, zins,
+    if (rueck > rest) return "Der Rückstand kann nicht größer als der offene Betrag sein.";
+    // ausgerechneter Zins bleibt „etwa“, solange man ihn nicht selbst ändert
+    const zinsArt = Z.art === "satz" && s.zinsArt === "etwa" && Z.zins === s.zins ? "etwa" : Z.art;
+    const t = n ? { id: neueId(), verzug: 0, verzugDatum: null, bisMonat: plusMonate(erster, -1), archiviert: false } : s;
+    Object.assign(t, { name: g("name"), art: g("art"), glaeubiger: g("glaeubiger"), rest, ursprung: cent(g("ursprung")) || (n ? rest : s.ursprung || rest), rate, tag, zins: Z.zins, zinsArt,
       vorlauf: g("vorlauf") === "" ? null : Math.max(0, Math.min(30, Math.round(zahl(g("vorlauf")) || 0))), verzugszins: zahl(g("verzugszins")) || 0, mahngebuehr: cent(g("mahngebuehr")) || 0, beginn: g("beginn"), ende: g("ende"), aktenzeichen: g("aktenzeichen"), kontakt: g("kontakt"), telefon: g("telefon"), email: g("email"), notiz: g("notiz") });
     if (t.rueckstand && rueck !== t.rueckstand) aufzinsen(t, heute());
     t.rueckstand = rueck; if (rueck > 0 && !t.verzugDatum) t.verzugDatum = heute();
     if (n) { D.schulden.push(t); D.reihenfolge.push(t.id); meilensteinePruefen(); A.tab = "schulden"; A.id = t.id; toast("Gespeichert. Weiter so!"); }
   });
-}
-function zahlen(s, betrag, datum, mitRate) {
+  zinsVorschau();
+}function zahlen(s, betrag, datum, mitRate) {
   const vorher = { rest: s.rest, rueckstand: s.rueckstand, verzug: s.verzug, verzugDatum: s.verzugDatum, bisMonat: s.bisMonat };
   const monat = plusMonate(s.bisMonat, 1);
   const r = buchen(s, betrag, datum, mitRate);
@@ -710,23 +848,36 @@ function topfDialog(t) {
   }, "Speichern", n ? null : { text: "Entfernen", fn: () => { t.archiviert = true; toast("Topf entfernt (Ausgaben bleiben erhalten)."); } });
 }
 function ausgabeDialog() {
-  const tp = aktivL(D.toepfe);
-  dialog(`<h2>Ausgabe</h2>${feld("betrag", "Betrag (€) *", "", "text", "required autofocus")}
-    <label for="f_topf">Topf</label><select id="f_topf" name="topf">${tp.map(t => `<option value="${t.id}">${h(t.name)}</option>`).join("")}<option value="">Ohne Topf</option></select>
-    ${feld("notiz", "Wofür? (optional)", "", "text", 'placeholder="z. B. Wocheneinkauf"')}${feld("datum", "Datum", heute(), "date", "required")}`, fd => {
+  const tp = D.einstellungen.haushaltsbuch ? aktivL(D.toepfe) : [];
+  dialog(`<h2>Ausgabe eintragen</h2><p class="leise">Zum Beispiel ein Parkticket, eine Reparatur oder ein Geschenk.</p>${feld("betrag", "Betrag (€) *", "", "text", "required autofocus")}
+    ${feld("notiz", "Wofür?", "", "text", 'placeholder="z. B. Parkticket"')}
+    ${tp.length ? `<label for="f_topf">Aus welchem Topf?</label><select id="f_topf" name="topf"><option value="">Kein Topf (Sonderausgabe)</option>${tp.map(t => `<option value="${t.id}">${h(t.name)}</option>`).join("")}</select>` : ""}
+    <div class="zwei"><div><label for="f_status">Schon bezahlt?</label><select id="f_status" name="status"><option value="">Ja, bezahlt am</option><option value="offen">Nein, fällig am</option></select></div>
+    <div>${feld("datum", "Datum", heute(), "date", "required")}</div></div>`, fd => {
     const b = cent(fd.get("betrag"));
     if (b == null || b <= 0) return "Bitte den Betrag eintragen, z. B. 23,50.";
-    D.buchungen.push({ id: neueId(), datum: fd.get("datum") || heute(), betrag: b, topfId: fd.get("topf") || null, notiz: (fd.get("notiz") || "").trim() });
+    D.buchungen.push({ id: neueId(), datum: fd.get("datum") || heute(), betrag: b, topfId: fd.get("topf") || null, notiz: (fd.get("notiz") || "").trim(), offen: fd.get("status") === "offen" });
     const t = tp.find(t => t.id === fd.get("topf"));
-    if (t) { const o = topfStand(heute().slice(0, 7)).toepfe.find(o => o.t.id === t.id); toast(o.aus > t.betrag ? `„${t.name}“ ist um ${euro(o.aus - t.betrag)} überzogen.` : `Noch ${euro(t.betrag - o.aus)} in „${t.name}“.`); }
-    else toast("Eingetragen.");
+    if (t) { const o = topfStand(diesePeriode()).toepfe.find(o => o.t.id === t.id); toast(o.aus > t.betrag ? `„${t.name}“ ist um ${euro(o.aus - t.betrag)} überzogen.` : `Noch ${euro(t.betrag - o.aus)} in „${t.name}“.`); }
+    else toast(fd.get("status") ? "Vorgemerkt. Offene Ausgaben stehen unter „Heute“." : "Eingetragen.");
+  }, "Eintragen");
+}
+// Einmalig Geld bekommen, z. B. Geschenk oder Erstattung
+function geldDialog() {
+  dialog(`<h2>Geld bekommen</h2><p class="leise">Einmalig, z. B. ein Geschenk, eine Erstattung oder ein Verkauf.</p>${feld("betrag", "Betrag (€) *", "", "text", "required autofocus")}
+    ${feld("notiz", "Woher?", "", "text", 'placeholder="z. B. Steuererstattung"')}${feld("datum", "Datum", heute(), "date", "required")}`, fd => {
+    const b = cent(fd.get("betrag")), d = fd.get("datum") || heute();
+    if (b == null || b <= 0) return "Bitte den Betrag eintragen, z. B. 50,00.";
+    D.eingaenge.push({ id: neueId(), einId: null, name: (fd.get("notiz") || "").trim(), monat: d.slice(0, 7), datum: d, betrag: b }); geldRegen(); toast("Eingetragen.");
   }, "Eintragen");
 }
 // Gehalt/Einnahme bestätigen, dabei Extra-Tilgung vorschlagen (geht als Sondertilgung an die erste Schuld im Plan)
 function eingangDialog(x) {
-  const m = naechster(x), p = plan(), zs = p.ord.length ? schuld(p.ord[0].id) : null, mon = heute().slice(0, 7);
-  const schon = summe(D.zahlungen.filter(z => z.extraMonat === mon).map(z => z.betrag));
-  const vorschlag = zs ? Math.max(0, Math.min((D.extra || Math.max(0, haushalt().frei)) - schon, zs.rest + zs.verzug)) : 0;
+  const m = naechster(x), p = plan(), zs = p.ord.length ? schuld(p.ord[0].id) : null, mon = diesePeriode();
+  const schon = summe(D.zahlungen.filter(z => z.extraMonat && periode(z.datum) === mon).map(z => z.betrag));
+  // höchstens so viel vorschlagen, wie diesen Monat nach Sonderausgaben und schon Getilgtem noch frei ist
+  const F = freiMonat(), wunsch = D.extra ? D.extra - schon : F.frei;
+  const vorschlag = zs ? Math.max(0, Math.min(F.H.frei > 0 ? Math.min(wunsch, F.frei) : wunsch, zs.rest + zs.verzug)) : 0;
   dialog(`<h2>${h(x.name)} eingegangen?</h2><p class="leise">${monatText(m)}, erwartet ${euro(x.betrag)} am ${datumText(faellig(x, m))}</p>
     ${feld("betrag", "Eingegangener Betrag (€)", centFeld(x.betrag), "text", "required")}
     ${zs ? feld("extra", "Davon jetzt extra tilgen (€)", centFeld(vorschlag), "text", 'placeholder="0"') + `<div class="leise">geht an „${h(zs.name)}“ (die nächste im Tilgungsplan). Leer lassen = diesmal nicht.${schon ? " Diesen Monat schon extra getilgt: " + euro(schon) + "." : ""}</div>` : ""}`, fd => {
@@ -734,7 +885,7 @@ function eingangDialog(x) {
     if (b == null || b < 0) return "Bitte den Betrag eintragen.";
     if (e < 0) return "Die Extra-Tilgung kann nicht negativ sein.";
     if (zs && e > zs.rest + zs.verzug) return `Bei „${zs.name}“ sind nur noch ${euro(zs.rest + zs.verzug)} offen.`;
-    D.eingaenge.push({ id: neueId(), einId: x.id, monat: m, datum: heute(), betrag: b }); x.bisMonat = m; geldRegen(true);
+    D.eingaenge.push({ id: neueId(), einId: x.id, monat: m, datum: heute(), betrag: b, soll: x.betrag }); x.bisMonat = m; geldRegen(true);
     if (e) zahlen(zs, e, heute(), false).extraMonat = mon; else toast("Eingang vermerkt.");
   }, "Eintragen");
 }
@@ -795,6 +946,7 @@ function beispiel() {
   D.einnahmen.push(po("Gehalt", 210000, 1, "monatlich", plusMonate(mon, 1)));
   D.fixkosten.push(po("Miete", 65000, 1, "monatlich", plusMonate(mon, 1)), po("Strom", 8500, 15), po("Handy", 2500, 20), po("Haftpflicht", 7200, 10, "jaehrlich", plusMonate(mon, 3)));
   D.toepfe.push({ id: neueId(), name: "Lebensmittel", betrag: 35000 }, { id: neueId(), name: "Tanken", betrag: 12000 }, { id: neueId(), name: "Freizeit", betrag: 8000 });
+  D.buchungen.push({ id: neueId(), datum: plusTage(heute(), 2), betrag: 3000, topfId: null, notiz: "Parkticket", offen: true });
   meilensteinePruefen(); speichern(); render(); toast("Beispieldaten geladen. Unter Mehr kannst du später neu anfangen.");
 }
 
@@ -802,8 +954,21 @@ function beispiel() {
 document.addEventListener("click", e => {
   const b = e.target.closest("[data-a]"); if (!b) return;
   const id = b.dataset.id, s = id && schuld(id);
+  if (b.closest("#dlg")) $("#dlg").close();
   switch (b.dataset.a) {
-    case "tab": A.tab = id; A.id = null; A.rb = null; break;
+    case "tab": A.tab = id; A.id = null; A.rb = null; A.mehr = null; break;
+    case "mehr": A.mehr = id || null; break;
+    case "eintragen": return auswahl("Was möchtest du eintragen?", [["ausgabe", "", "🧾 Ausgabe", "Parkticket, Einkauf, Reparatur …"]]
+      .concat(D.schulden.some(aktiv) ? [["rateWahl", "", "✅ Rate bezahlt", "Zahlung für eine deiner Schulden"]] : [],
+        [["geldWahl", "", "💰 Geld bekommen", "Gehalt, Kindergeld, Erstattung …"], ["neuPosten", "", "📌 Neue feste Kosten", "Miete, Strom, Handy … kommt regelmäßig", "fix"], ["neueSchuld", "", "🏦 Neue Schuld", "Kredit, Ratenkauf, Geliehenes …"]]));
+    case "rateWahl": return auswahl("Für welche Schuld?", D.schulden.filter(aktiv).map(s => [s.rate ? "betrag" : "sonder", s.id, s.name, s.rate ? `Rate ${euro(s.rate)} für ${monatText(plusMonate(s.bisMonat, 1))}` : "ohne feste Rate"]));
+    case "geldWahl": return auswahl("Was ist gekommen?", aktivL(D.einnahmen).map(p => ["eingang", p.id, p.name, `${euro(p.betrag)}, erwartet am ${datumText(faellig(p, naechster(p)))}`])
+      .concat([["geldNeu", "", "Etwas anderes", "einmalig, z. B. Geschenk oder Erstattung"], ["neuPosten", "", "Neue regelmäßige Einnahme", "z. B. Gehalt oder Kindergeld anlegen", "ein"]]));
+    case "geldNeu": return geldDialog();
+    case "anders": return auswahl(h(s.name), [["betrag", id, "Anderer Betrag", "z. B. nur ein Teil oder mehr als die Rate"], ["nicht", id, "Nicht bezahlt", "wird als Rückstand vermerkt"]]);
+    case "ausgabeBezahlt": { const bu = D.buchungen.find(x => x.id === id); bu.offen = false; bu.datum = heute(); speichern(); geldRegen(); toast("✓ " + (bu.notiz || "Ausgabe") + " bezahlt."); break; }
+    case "geldWeg": { const g = D.eingaenge.find(x => x.id === id);
+      return dialog(`<h2>Eintrag entfernen?</h2><p>${datumText(g.datum)}: ${euro(g.betrag)}${g.name ? " – " + h(g.name) : ""}</p>`, () => { D.eingaenge.splice(D.eingaenge.indexOf(g), 1); toast("Entfernt."); }, "Entfernen"); }
     case "unter": A.unter = id; break;
     case "zumPlan": A.tab = "schulden"; A.unter = "plan"; A.id = null; break;
     case "oeffnen": A.tab = "schulden"; A.id = id; break;
@@ -849,15 +1014,16 @@ document.addEventListener("click", e => {
     case "neuPosten": return postenDialog(b.dataset.art);
     case "topf": return topfDialog(D.toepfe.find(t => t.id === id));
     case "neuTopf": return topfDialog();
-    case "ausgabe": return aktivL(D.toepfe).length ? ausgabeDialog() : toast("Lege zuerst unter Haushalt einen Topf an, z. B. Lebensmittel.");
+    case "ausgabe": return ausgabeDialog();
     case "buchungWeg": { const bu = D.buchungen.find(x => x.id === id);
       return dialog(`<h2>Eintrag entfernen?</h2><p>${datumText(bu.datum)}: ${euro(bu.betrag)}${bu.notiz ? " – " + h(bu.notiz) : ""}</p><p class="leise">Zum Beispiel, wenn er falsch eingetippt wurde.</p>`,
         () => { D.buchungen.splice(D.buchungen.indexOf(bu), 1); toast("Entfernt."); }, "Entfernen"); }
     case "fixBezahlt": { const p = D.fixkosten.find(x => x.id === id); p.bisMonat = naechster(p); speichern(); geldRegen(); toast("✓ " + p.name + " bezahlt."); break; }
     case "eingang": return eingangDialog(D.einnahmen.find(x => x.id === id));
     case "hbToggle": D.einstellungen.haushaltsbuch = !D.einstellungen.haushaltsbuch; speichern(); toast(D.einstellungen.haushaltsbuch ? "Haushaltsbuch eingeschaltet (unter Haushalt)." : "Haushaltsbuch ausgeschaltet. Einträge bleiben erhalten."); break;
+    case "monatStart": D.einstellungen.monatStart = +(id || $("#mStart").value); speichern(); toast(`Dein Monat beginnt jetzt am ${monatStart()}.`); break;
     case "neuAnfangen": return dialog(`<h2>Neu anfangen?</h2><p>Alle Schulden und Zahlungen verschwinden aus der App.</p><p class="leise">Die bisherigen Daten werden beiseitegelegt (nicht gelöscht). Wer sie behalten will, sendet vorher eine Sicherung.</p>`,
-      () => { localStorage.setItem(SPEICHER + "-vorher", JSON.stringify(D)); D = neu(); A.tab = "heute"; A.id = null; toast("Neu angefangen."); }, "Neu anfangen");
+      () => { localStorage.setItem(SPEICHER + "-vorher", JSON.stringify(D)); D = neu(); A.tab = "heute"; A.id = null; A.mehr = null; A.auf = {}; toast("Neu angefangen."); }, "Neu anfangen");
     case "sichern": return sichern();
     case "einlesen": return $("#datei").click();
     case "sTage": D.einstellungen.sicherungTage = Math.max(1, Math.round(zahl($("#sTage").value) || 14)); speichern(); toast("Übernommen."); break;
@@ -874,7 +1040,7 @@ if (CAP()) {
   erinnerungsErlaubnis(eriEinst().an).then(s => { ERLAUBNIS = s; erinnerungenPlanen(); render(); }).catch(() => {});
   try { CAP().LocalNotifications.addListener("localNotificationActionPerformed", () => { A.tab = "heute"; A.id = null; render(); }); } catch (e) {}
 }
-window.SF = { buchen, aufzinsen, verzugAktuell, simulieren, offeneRaten, stand, haushalt, kommtVor, schnitt, naechster, topfStand, erinnerungen, rueckblick, puenktlichMonate, zahl, cent, plusMonate, faellig, tageZwischen, setHeute: d => { HEUTE_TEST = d; }, get daten() { return D; }, set daten(x) { D = Object.assign(neu(), x); render(); } };
+window.SF = { buchen, aufzinsen, verzugAktuell, simulieren, zinsAusAngekommen, zinsAusAnzahl, offeneRaten, stand, haushalt, kommtVor, schnitt, naechster, topfStand, freiMonat, periode, periodeBeginn, periodeEnde, erinnerungen, rueckblick, puenktlichMonate, zahl, cent, plusMonate, faellig, tageZwischen, setHeute: d => { HEUTE_TEST = d; }, get daten() { return D; }, set daten(x) { D = Object.assign(neu(), x); render(); } };
 render();
 </script>
 </body>
