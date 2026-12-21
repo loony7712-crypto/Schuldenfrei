@@ -61,6 +61,7 @@ button.zweit{background:#ecefe9;color:var(--text)}
 button.klein{padding:8px 14px;min-height:40px;font-size:.95rem}
 button.orange{background:var(--orange)}
 button.link{background:none;color:var(--gruen);padding:8px 0;min-height:0}
+button.link.loeschen{color:var(--rot)}
 .knoepfe{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px}
 .knoepfe button{flex:1 1 auto}
 .knoepfe.eng{gap:6px}
@@ -191,6 +192,13 @@ function laden() {
 }
 // Daten beiseitelegen statt löschen: die letzten zwei Stände, Beispieldaten getrennt, damit sie keine echten verdrängen
 const ABLAGE = ["-vorher", "-vorher2", "-beispiel"].map(k => SPEICHER + k);
+// Schuld mit allem, was dazugehört, entfernen. Die Löschung merkt sich speichern() für den Abgleich.
+function schuldLoeschen(id) {
+  D.schulden = D.schulden.filter(s => s.id !== id);
+  D.zahlungen = D.zahlungen.filter(z => z.schuldId !== id);
+  D.meilensteine = D.meilensteine.filter(m => m !== "s:" + id);
+  D.reihenfolge = D.reihenfolge.filter(x => x !== id);
+}
 function beiseite() {
   if (!["schulden", "zahlungen", "einnahmen", "fixkosten", "toepfe", "buchungen", "eingaenge"].some(k => D[k].length)) return;
   const s = JSON.stringify(Object.assign({}, D, { abgelegt: heute() }));
@@ -686,7 +694,8 @@ function seiteDetail() {
     </table>${s.notiz ? `<p class="leise">${h(s.notiz)}</p>` : ""}</div>
     <div class="knoepfe"><button class="zweit" data-a="bearbeiten" data-id="${s.id}">Bearbeiten</button>
     ${zl.length ? `<button class="zweit" data-a="rueckgaengig" data-id="${s.id}">Letzte Zahlung rückgängig</button>` : ""}
-    <button class="zweit" data-a="archiv" data-id="${s.id}">${s.archiviert ? "Aus dem Archiv holen" : "Archivieren"}</button></div>`;
+    <button class="zweit" data-a="archiv" data-id="${s.id}">${s.archiviert ? "Aus dem Archiv holen" : "Archivieren"}</button></div>
+    <button class="link loeschen" data-a="schuldLoeschen" data-id="${s.id}">Löschen</button>`;
   x += `<h2>Zahlungen</h2>` + (zl.length ? `<div class="karte"><table><tr><th>Datum</th><th>Was</th><th>Betrag</th></tr>${zl.map(z => `<tr><td>${datumText(z.datum)}</td><td>${z.art === "sonder" ? "Sondertilgung" : "Rate " + monatText(z.monat)}</td><td>${z.betrag ? euro(z.betrag) : "nicht bezahlt"}</td></tr>`).join("")}</table></div>` : `<div class="karte leise">Noch keine Zahlungen eingetragen.</div>`);
   return x;
 }
@@ -795,7 +804,7 @@ function seiteMehr() {
     <div class="knoepfe"><button class="klein" data-a="arten">Schuldarten speichern</button></div></div>`],
     neu: ["Neu anfangen", "App leeren, alte Daten werden beiseitegelegt", () => `<div class="karte"><div class="leise">Leert die App, z. B. nach dem Ausprobieren mit Beispieldaten. Die bisherigen Daten werden beiseitegelegt, nicht gelöscht.</div>
     <div class="knoepfe"><button class="zweit" data-a="neuAnfangen">Neu anfangen</button></div></div>`],
-    ueber: ["Über die App", "Version 1.6", () => `<div class="karte leise">Schuldenfrei 1.6 (Schulden, Tilgungsplan, Haushalt, Erinnerungen, Monatsrückblick, Abgleich mit dem PC). Die App rechnet Zinsen nur nach; maßgeblich sind die Abrechnungen deiner Gläubiger.</div>`]
+    ueber: ["Über die App", "Version 1.7", () => `<div class="karte leise">Schuldenfrei 1.7 (Schulden, Tilgungsplan, Haushalt, Erinnerungen, Monatsrückblick, Abgleich mit dem PC). Die App rechnet Zinsen nur nach; maßgeblich sind die Abrechnungen deiner Gläubiger.</div>`]
   };
   const s = S[A.mehr];
   if (s) return `<button class="link" data-a="mehr">‹ Zurück</button><h1>${s[0]}</h1>${s[2]()}`;
@@ -1108,6 +1117,11 @@ document.addEventListener("click", e => {
           const weg = (z.meilen || []).concat(fertig(s) ? [] : ["s:" + s.id]); D.meilensteine = D.meilensteine.filter(m => !weg.includes(m)); meilensteinePruefen(); toast("Zurückgenommen."); }, "Rückgängig machen");
     }
     case "archiv": s.archiviert = !s.archiviert; A.id = null; toast(s.archiviert ? "Ins Archiv gelegt (nicht gelöscht)." : "Aus dem Archiv geholt."); speichern(); break;
+    case "schuldLoeschen": {
+      const zl = D.zahlungen.filter(z => z.schuldId === id), summe = zl.reduce((a, z) => a + (z.betrag || 0), 0);
+      return dialog(`<h2>„${h(s.name)}“ löschen?</h2>${zl.length ? `<p>Dazu gehören ${zl.length === 1 ? "1 Zahlung" : zl.length + " Zahlungen"} über ${euro(summe)}. Sie verschwinden auch aus dem Haushaltsbuch.</p><p class="leise">Ist die Schuld echt und nur abbezahlt, nimm lieber <b>Archivieren</b>.</p>` : ""}<p class="leise">Das lässt sich über Mehr → Zurückholen rückgängig machen.</p>`, () => {
+        beiseite(); schuldLoeschen(id); A.id = null; toast("Gelöscht. Über Mehr → Zurückholen kannst du es rückgängig machen."); }, "Löschen");
+    }
     case "weg": D.weg = id; if (id === "eigen") D.reihenfolge = plan().ord.map(d => d.id).concat(D.reihenfolge).filter((x, i, l) => l.indexOf(x) === i); speichern(); break;
     case "hoch": case "runter": {
       const o = plan().ord.map(d => d.id), i = o.indexOf(id), j = i + (b.dataset.a === "hoch" ? -1 : 1);
@@ -1164,7 +1178,7 @@ if (CAP()) {
 }
 // App lag über Nacht im Hintergrund: beim Zurückkommen mit dem neuen Datum zeigen
 document.addEventListener("visibilitychange", () => { if (!document.hidden && A.gezeigt !== heute() && !$("#dlg").open) { render(); erinnerungenPlanen(); } });
-window.SF = { buchen, aufzinsen, verzugAktuell, simulieren, zinsAusAngekommen, zinsAusAnzahl, offeneRaten, stand, haushalt, kommtVor, schnitt, naechster, topfStand, freiMonat, periode, periodeBeginn, periodeEnde, erinnerungen, rueckblick, puenktlichMonate, zahl, cent, plusMonate, faellig, tageZwischen, setHeute: d => { HEUTE_TEST = d; }, get daten() { return D; }, set daten(x) { D = aufnehmen(x); ALT = klon(D); render(); }, zusammenfuehren, aufnehmen, stempeln, get alt() { return ALT; }, set alt(x) { ALT = x; } };
+window.SF = { buchen, aufzinsen, verzugAktuell, simulieren, zinsAusAngekommen, zinsAusAnzahl, offeneRaten, stand, haushalt, kommtVor, schnitt, naechster, topfStand, freiMonat, periode, periodeBeginn, periodeEnde, erinnerungen, rueckblick, puenktlichMonate, zahl, cent, plusMonate, faellig, tageZwischen, setHeute: d => { HEUTE_TEST = d; }, get daten() { return D; }, set daten(x) { D = aufnehmen(x); ALT = klon(D); render(); }, zusammenfuehren, aufnehmen, stempeln, schuldLoeschen, get alt() { return ALT; }, set alt(x) { ALT = x; } };
 render();
 </script>
 </body>
