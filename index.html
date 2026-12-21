@@ -129,6 +129,16 @@ nav.tabs button.plus svg{background:var(--gruen);color:#fff;padding:5px;width:22
 .eintrag{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:10px 0;border-top:1px solid var(--linie)}
 .eintrag>span:last-child{flex:none;text-align:right}
 .eintrag button.link{padding:8px}
+/* PC: große Ansicht ab 900 px, Reiter links, Heute in drei Spalten. Am Handy ändert sich nichts. */
+@media (min-width:900px){
+  body{padding-bottom:24px;padding-left:200px}
+  main{max-width:1100px;padding:28px 32px}
+  nav.tabs{top:0;right:auto;width:184px;flex-direction:column;justify-content:flex-start;gap:4px;padding:24px 10px;border-top:0;border-right:1px solid var(--linie)}
+  nav.tabs button{flex:0 0 auto;flex-direction:row;justify-content:flex-start;gap:10px;font-size:.95rem;padding:4px 8px;min-height:48px}
+  nav.tabs button.plus{order:-1;margin-bottom:12px}
+  .spalten{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:24px;align-items:start}
+  .spalten>section>h2:first-child{margin-top:8px}
+}
 </style>
 </head>
 <body>
@@ -164,7 +174,7 @@ const WEGE = { schneeball: "Schneeball", lawine: "Lawine", eigen: "Eigene Reihen
 const RHY = { monatlich: 1, vierteljaehrlich: 3, halbjaehrlich: 6, jaehrlich: 12 };
 const RHY_TEXT = { monatlich: "monatlich", vierteljaehrlich: "vierteljährlich", halbjaehrlich: "halbjährlich", jaehrlich: "jährlich" };
 const neu = () => ({ format: "schuldenfrei", version: 1, arten: [...ARTEN], schulden: [], zahlungen: [], weg: "schneeball", reihenfolge: [], extra: 0, meilensteine: [],
-  einnahmen: [], fixkosten: [], toepfe: [], buchungen: [], eingaenge: [], einstellungen: { sicherungTage: 14, letzteSicherung: null, haushaltsbuch: false } });
+  einnahmen: [], fixkosten: [], toepfe: [], buchungen: [], eingaenge: [], geloescht: [], allgGeaendert: 0, zuletzt: 0, einstellungen: { sicherungTage: 14, letzteSicherung: null, haushaltsbuch: false, abgleichTage: 3 } });
 // fremde oder beschädigte Daten übernehmen: fehlt eine Liste oder ist sie keine, gilt die leere
 function aufnehmen(d) {
   const n = neu(), x = Object.assign(neu(), d);
@@ -190,7 +200,67 @@ function beiseite() {
 }
 const abgelegt = () => ABLAGE.map(k => { try { const d = aufnehmen(JSON.parse(localStorage.getItem(k) || "null") || {}); return localStorage.getItem(k) ? { k, d, am: JSON.parse(localStorage.getItem(k)).abgelegt } : null; } catch (e) { return null; } }).filter(Boolean);
 let D = laden();
-const speichern = () => { localStorage.setItem(SPEICHER, JSON.stringify(D)); erinnerungenPlanen(); };
+/* ---------- Abgleich zwischen Geräten ----------
+   Jeder geänderte Eintrag bekommt in speichern() die Zeit "geaendert" (ms), Gelöschtes landet in "geloescht".
+   Nach Ersetzen, Zusammenführen, Neu anfangen und Zurückholen ist ALT = null: dann wird nicht verglichen. */
+const LISTEN = ["schulden", "zahlungen", "einnahmen", "fixkosten", "toepfe", "buchungen", "eingaenge", "meilensteine"];
+const ALLG = ["arten", "weg", "reihenfolge", "extra", "einstellungen"];
+const NUR_HIER = ["letzteSicherung", "letzterAbgleich", "letzterVersand"]; // gehört zum Gerät, wird nicht abgeglichen
+const kenn = x => typeof x === "string" ? x : x.id;
+const ohneZeit = x => typeof x === "string" ? x : JSON.stringify(Object.assign({}, x, { geaendert: undefined }));
+const zeitVon = x => x && typeof x === "object" && x.geaendert || 0;
+const allgText = d => JSON.stringify(ALLG.map(k => k !== "einstellungen" ? d[k] : Object.assign({}, d[k], ...NUR_HIER.map(n => ({ [n]: undefined })))));
+const klon = x => JSON.parse(JSON.stringify(x));
+let ALT = null;
+function stempeln(t = Date.now()) {
+  if (!ALT) return;
+  for (const l of LISTEN) {
+    const vor = new Map(ALT[l].map(x => [kenn(x), x])), da = new Set();
+    for (const x of D[l]) { const k = kenn(x); da.add(k);
+      if (typeof x === "object" && (!vor.has(k) || ohneZeit(vor.get(k)) !== ohneZeit(x))) { x.geaendert = t; D.zuletzt = t; } }
+    for (const k of vor.keys()) if (!da.has(k)) { D.geloescht.push({ l, id: k, t }); D.zuletzt = t; }
+    D.geloescht = D.geloescht.filter(g => g.l !== l || !da.has(g.id)); // wieder da = nicht mehr gelöscht
+  }
+  if (allgText(ALT) !== allgText(D)) { D.allgGeaendert = t; D.zuletzt = t; }
+}
+// Zwei Stände zusammenführen: Neues kommt dazu, bei Änderung auf beiden Seiten gilt die neuere, Gelöschtes bleibt weg.
+// seit = letzter Abgleich auf diesem Gerät (ms), nur für den Hinweis "auf beiden Geräten geändert".
+function zusammenfuehren(hier, dort, seit = 0) {
+  const tot = new Map();
+  for (const g of hier.geloescht.concat(dort.geloescht)) { const k = g.l + "|" + g.id; if (!(tot.get(k) >= g.t)) tot.set(k, g.t); }
+  const x = klon(hier), z = { neu: 0, geaendert: 0, weg: 0, beide: [] };
+  for (const l of LISTEN) {
+    const a = new Map(hier[l].map(o => [kenn(o), o])), b = new Map(dort[l].map(o => [kenn(o), o]));
+    const alle = [...a.keys()].concat([...b.keys()].filter(k => !a.has(k))), aus = [];
+    for (const k of alle) {
+      const h = a.get(k), d = b.get(k); let w = h || d;
+      if (h && d && ohneZeit(h) !== ohneZeit(d)) {
+        if (zeitVon(d) > zeitVon(h)) { w = d; z.geaendert++; }
+        if (zeitVon(h) > seit && zeitVon(d) > seit) z.beide.push({ l, w });
+      }
+      const tt = tot.get(l + "|" + k);
+      if (tt != null && (typeof w === "string" || tt >= zeitVon(w))) { if (h) z.weg++; continue; }
+      if (!h) z.neu++;
+      aus.push(klon(w));
+    }
+    x[l] = aus;
+  }
+  if (dort.allgGeaendert > hier.allgGeaendert) {
+    for (const k of ALLG) x[k] = klon(dort[k]);
+    for (const n of NUR_HIER) x.einstellungen[n] = hier.einstellungen[n];
+    x.allgGeaendert = dort.allgGeaendert;
+  }
+  const da = new Set(LISTEN.flatMap(l => x[l].map(o => l + "|" + kenn(o))));
+  x.geloescht = [...tot].filter(([k]) => !da.has(k)).map(([k, t]) => { const i = k.indexOf("|"); return { l: k.slice(0, i), id: k.slice(i + 1), t }; });
+  x.zuletzt = Math.max(hier.zuletzt, dort.zuletzt);
+  return { daten: x, z };
+}
+// Abgleich fällig: Gerät wurde schon einmal abgeglichen, seitdem geändert, und das ist länger als abgleichTage her
+const abgleichBasis = () => Math.max(D.einstellungen.letzterAbgleich || 0, D.einstellungen.letzterVersand || 0);
+const abgleichOffen = () => !!D.einstellungen.letzterAbgleich && D.zuletzt > abgleichBasis();
+const msDatum = ms => { const d = new Date(ms); return d.getFullYear() + "-" + pad(d.getMonth() + 1) + "-" + pad(d.getDate()); };
+const speichern = () => { stempeln(); localStorage.setItem(SPEICHER, JSON.stringify(D)); ALT = klon(D); erinnerungenPlanen(); };
+ALT = klon(D); // Vergleichsstand nach dem Laden
 const neueId = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
 
 /* ---------- Datum ---------- */
@@ -333,7 +403,7 @@ function haushalt() {
 }
 const hatHaushalt = () => aktivL(D.einnahmen).length + aktivL(D.fixkosten).length + aktivL(D.toepfe).length > 0;
 /* ---------- Erinnerungen ---------- */
-const ERI = { an: true, uhrzeit: "09:00", raten: 2, fix: 1, gehalt: true, monat: true, sicherung: true };
+const ERI = { an: true, uhrzeit: "09:00", raten: 2, fix: 1, gehalt: true, monat: true, sicherung: true, abgleich: true };
 const eriEinst = () => Object.assign({}, ERI, D.einstellungen.erinnerung);
 // Alle Erinnerungen der nächsten ~2 Monate, je Tag zu einer Nachricht zusammengefasst
 function erinnerungen() {
@@ -352,6 +422,7 @@ function erinnerungen() {
   if (E.gehalt) for (const p of aktivL(D.einnahmen)) termine(p, d => add(d, p.name + " da?", "Eintragen und Extra-Tilgung planen."));
   if (E.monat) for (const n of [1, 2]) add(periodeBeginn(plusMonate(periode(jetzt), n)), "Neuer Monat", "Rückblick ansehen und kurz in den Haushaltsplan schauen.");
   if (E.sicherung) { const ls = D.einstellungen.letzteSicherung, f = ls ? plusTage(ls, D.einstellungen.sicherungTage || 14) : jetzt; add(f > jetzt ? f : jetzt, "Sicherung", "Zeit, eine Sicherung zu senden."); }
+  if (E.abgleich && abgleichOffen()) { const f = plusTage(msDatum(abgleichBasis()), D.einstellungen.abgleichTage || 3); add(f > jetzt ? f : jetzt, "Abgleich", "Änderungen seit dem letzten Abgleich: Datei ans andere Gerät senden."); }
   const tage = {};
   for (const e of l) (tage[e.tag] = tage[e.tag] || []).push(e);
   const jetztZeit = new Date();
@@ -532,11 +603,12 @@ function seiteHeute() {
   if (st.offen > 0 && p.unmoeglich) tun += `<div class="karte warn klickbar" data-a="zumPlan"><b>Mit diesen Raten wird nicht alles abbezahlt.</b><div class="leise">Rate erhöhen oder im Tilgungsplan einen Extra-Betrag eintragen ›</div></div>`;
   const ls = D.einstellungen.letzteSicherung, tage = D.einstellungen.sicherungTage || 14;
   if (!ls || tageZwischen(ls, heu) >= tage) tun += `<div class="karte warn klickbar" data-a="sichern"><b>Zeit für eine Sicherung</b><div class="leise">${ls ? "Letzte Sicherung am " + datumText(ls) : "Noch keine Sicherung"}. Tippen, um sie zu senden.</div></div>`;
-  x += `<h2>Jetzt zu tun</h2>` + (tun || `<div class="karte gut">Alles erledigt 👍</div>`);
+  else if (eriEinst().abgleich && abgleichOffen() && tageZwischen(msDatum(abgleichBasis()), heu) >= (D.einstellungen.abgleichTage || 3)) tun += `<div class="karte warn klickbar" data-a="sichern"><b>Zeit für den Abgleich</b><div class="leise">Seit dem ${datumText(msDatum(abgleichBasis()))} hast du hier etwas geändert. Tippen, um die Datei ans andere Gerät zu senden.</div></div>`;
+  x += `<div class="spalten"><section><h2>Jetzt zu tun</h2>` + (tun || `<div class="karte gut">Alles erledigt 👍</div>`);
   if (spaeter.length) x += `<details data-auf="spaeter"${A.auf.spaeter ? " open" : ""}><summary>Kommt in den nächsten 14 Tagen (${spaeter.length})</summary>${spaeter.map(o => o.html).join("")}</details>`;
 
   // 2. Dieser Monat
-  x += `<h2>Dieser Monat</h2>`;
+  x += `</section><section><h2>Dieser Monat</h2>`;
   const F = freiMonat(), ein = aktivL(D.einnahmen).map(e => ({ e, d: faellig(e, naechster(e)) })).sort((a, b) => a.d < b.d ? -1 : 1)[0];
   x += ein ? `<div class="karte klickbar ${F.frei < 0 ? "warn" : ""}" data-a="tab" data-id="haushalt"><div class="leise">${F.frei >= 0 ? "Noch frei" : "Es fehlen"} ${imZeitraum(mon)}</div><div class="gross">${euro(Math.abs(F.frei))}</div>
       ${F.T.ohne ? `<div class="leise">Sonderausgaben von ${euro(F.T.ohne)} schon abgezogen</div>` : ""}
@@ -550,8 +622,8 @@ function seiteHeute() {
   }
 
   // 3. Mein Fortschritt
-  x += `<h2>Mein Fortschritt</h2>`;
-  if (!D.schulden.length) return x + `<div class="karte klickbar" data-a="neueSchuld"><b>Noch keine Schuld eingetragen</b><div class="leise">Tippen, um die erste einzutragen ›</div></div>`;
+  x += `</section><section><h2>Mein Fortschritt</h2>`;
+  if (!D.schulden.length) return x + `<div class="karte klickbar" data-a="neueSchuld"><b>Noch keine Schuld eingetragen</b><div class="leise">Tippen, um die erste einzutragen ›</div></div></section></div>`;
   const gm = summe(D.zahlungen.filter(z => periode(z.datum) === mon).map(z => z.betrag));
   const fuss = st.offen <= 0 ? `<div class="held-fuss"><b>Schuldenfrei! 🎉 Stark gemacht!</b></div>`
     : p.unmoeglich ? "" : `<div class="held-fuss" data-a="zumPlan"><span><span class="leise">Schuldenfrei voraussichtlich</span><br><b style="font-size:1.15rem">${endeText(p.ende)}</b></span><span style="font-size:1.6rem">›</span></div>`;
@@ -561,7 +633,7 @@ function seiteHeute() {
     .concat(D.meilensteine.filter(m => m[0] === "m").map(m => `<span class="marke gruen">${m.slice(1)} Monate pünktlich</span>`))
     .concat(D.schulden.filter(s => D.meilensteine.includes("s:" + s.id)).map(s => `<span class="marke gruen">✓ ${h(s.name)}</span>`));
   if (pk.length) x += reihe("erreicht", "🏅 Schon erreicht", pk.length, `<div class="pokal">${pk.join("")}</div>`);
-  return x;
+  return x + `</section></div>`;
 }
 function seiteRueckblick() {
   const r = rueckblick(A.rb), jetzt = diesePeriode();
@@ -696,7 +768,7 @@ function seiteErinnerung() {
     <div class="zwei"><div><label for="eri_uhrzeit">Uhrzeit</label><input id="eri_uhrzeit" type="time" value="${E.uhrzeit}"></div><div></div></div>
     <div class="zwei"><div><label for="eri_raten">Raten: Tage vorher</label><input id="eri_raten" type="number" min="0" max="30" value="${E.raten}"></div>
     <div><label for="eri_fix">Feste Kosten: Tage vorher</label><input id="eri_fix" type="number" min="0" max="30" value="${E.fix}"></div></div>
-    ${cb("gehalt", "Am Gehaltstag fragen „Gehalt da?“")}${cb("monat", "Am Monatsanfang ans Budget erinnern")}${cb("sicherung", "An die Sicherung erinnern")}
+    ${cb("gehalt", "Am Gehaltstag fragen „Gehalt da?“")}${cb("monat", "Am Monatsanfang ans Budget erinnern")}${cb("sicherung", "An die Sicherung erinnern")}${cb("abgleich", "An den Abgleich mit dem anderen Gerät erinnern")}
     <div class="leise">Bei jeder Schuld und festen Kosten kannst du unter „Bearbeiten“ eigene Tage vorher eintragen.</div>
     <div class="knoepfe"><button class="klein" data-a="eriSpeichern">Erinnerungen speichern</button></div>
     ${naechste.length ? `<details><summary>Die nächsten Erinnerungen</summary><table>${naechste.map(e => `<tr><td>${datumText(e.at.slice(0, 10))} ${e.at.slice(11)}</td><td style="text-align:left">${h(e.titel)}<div class="leise">${h(e.text)}</div></td></tr>`).join("")}</table></details>` : ""}</div>`;
@@ -705,11 +777,12 @@ function seiteMehr() {
   const e = D.einstellungen, E = eriEinst();
   const S = {
     erinnerung: ["Erinnerungen", E.an ? `an, um ${E.uhrzeit} Uhr` : "aus", seiteErinnerung],
-    sicherung: ["Sicherung", e.letzteSicherung ? "zuletzt am " + datumText(e.letzteSicherung) : "noch keine", () => `<div class="karte"><div class="leise">Deine Daten liegen nur auf diesem Gerät. Schick dir regelmäßig eine Sicherung, z. B. per Mail an den PC. Dort kannst du sie in derselben App im Browser öffnen.</div>
-    <p>${e.letzteSicherung ? "Letzte Sicherung: " + datumText(e.letzteSicherung) : "Noch keine Sicherung."}</p>
-    <div class="knoepfe"><button data-a="sichern">Sicherung senden</button><button class="zweit" data-a="einlesen">Sicherung einlesen</button></div>
-    <label for="sTage">An Sicherung erinnern alle … Tage</label><div class="zeile"><input id="sTage" type="number" min="1" max="90" value="${e.sicherungTage || 14}"><button class="klein" data-a="sTage">Übernehmen</button></div></div>
-    ${abgelegt().length ? `<h2>Beiseitegelegte Daten</h2><div class="karte"><div class="leise">Von „Neu anfangen“ oder „Sicherung einlesen“.</div>${abgelegt().map(o => `<div class="eintrag"><span><b>${o.d.beispiel ? "Beispieldaten" : o.d.schulden.length + (o.d.schulden.length === 1 ? " Schuld" : " Schulden")}</b><div class="leise">${o.am ? "vom " + datumText(o.am) : "älterer Stand"}</div></span><span><button class="klein zweit" data-a="zurueckholen" data-id="${o.k}">Zurückholen</button></span></div>`).join("")}</div>` : ""}`],
+    sicherung: ["Sicherung und Abgleich", e.letzteSicherung ? "zuletzt am " + datumText(e.letzteSicherung) : "noch keine", () => `<div class="karte"><div class="leise">Deine Daten liegen nur auf diesem Gerät. Schick dir regelmäßig eine Sicherung, z. B. per Mail an den PC.<br>Mit derselben Datei gleichst du Handy und PC ab: senden, am anderen Gerät „Datei einlesen“ → „Zusammenführen“.</div>
+    <p>${e.letzteSicherung ? "Letzte Sicherung: " + datumText(e.letzteSicherung) : "Noch keine Sicherung."}<br>${e.letzterAbgleich ? "Zuletzt abgeglichen: " + datumText(msDatum(e.letzterAbgleich)) : "Noch nicht abgeglichen."}</p>
+    <div class="knoepfe"><button data-a="sichern">Datei senden</button><button class="zweit" data-a="einlesen">Datei einlesen</button></div>
+    <label for="sTage">An Sicherung erinnern alle … Tage</label><div class="zeile"><input id="sTage" type="number" min="1" max="90" value="${e.sicherungTage || 14}"><button class="klein" data-a="sTage">Übernehmen</button></div>
+    <label for="aTage">An Abgleich erinnern nach … Tagen mit Änderungen</label><div class="zeile"><input id="aTage" type="number" min="1" max="30" value="${e.abgleichTage || 3}"><button class="klein" data-a="aTage">Übernehmen</button></div></div>
+    ${abgelegt().length ? `<h2>Beiseitegelegte Daten</h2><div class="karte"><div class="leise">Von „Neu anfangen“, „Datei einlesen“ oder „Zurückholen“.</div>${abgelegt().map(o => `<div class="eintrag"><span><b>${o.d.beispiel ? "Beispieldaten" : o.d.schulden.length + (o.d.schulden.length === 1 ? " Schuld" : " Schulden")}</b><div class="leise">${o.am ? "vom " + datumText(o.am) : "älterer Stand"}</div></span><span><button class="klein zweit" data-a="zurueckholen" data-id="${o.k}">Zurückholen</button></span></div>`).join("")}</div>` : ""}`],
     monat: ["Monatsanfang", `am ${monatStart()}.`, () => `<div class="karte"><label for="mStart" style="margin-top:0">Mein Monat beginnt am</label><select id="mStart">${Array.from({ length: 28 }, (_, i) => `<option value="${i + 1}"${i + 1 === monatStart() ? " selected" : ""}>${i + 1}.${i ? "" : " (normaler Kalendermonat)"}</option>`).join("")}</select>
     <div class="hilfe">Am besten der Tag, an dem dein Gehalt kommt. Kommt es erst am 29., 30. oder 31., nimm den 1.</div>
     <div class="knoepfe"><button class="klein" data-a="monatStart">Übernehmen</button></div>
@@ -722,7 +795,7 @@ function seiteMehr() {
     <div class="knoepfe"><button class="klein" data-a="arten">Schuldarten speichern</button></div></div>`],
     neu: ["Neu anfangen", "App leeren, alte Daten werden beiseitegelegt", () => `<div class="karte"><div class="leise">Leert die App, z. B. nach dem Ausprobieren mit Beispieldaten. Die bisherigen Daten werden beiseitegelegt, nicht gelöscht.</div>
     <div class="knoepfe"><button class="zweit" data-a="neuAnfangen">Neu anfangen</button></div></div>`],
-    ueber: ["Über die App", "Version 1.4", () => `<div class="karte leise">Schuldenfrei 1.5 (Schulden, Tilgungsplan, Haushalt, Erinnerungen, Monatsrückblick). Die App rechnet Zinsen nur nach; maßgeblich sind die Abrechnungen deiner Gläubiger.</div>`]
+    ueber: ["Über die App", "Version 1.6", () => `<div class="karte leise">Schuldenfrei 1.6 (Schulden, Tilgungsplan, Haushalt, Erinnerungen, Monatsrückblick, Abgleich mit dem PC). Die App rechnet Zinsen nur nach; maßgeblich sind die Abrechnungen deiner Gläubiger.</div>`]
   };
   const s = S[A.mehr];
   if (s) return `<button class="link" data-a="mehr">‹ Zurück</button><h1>${s[0]}</h1>${s[2]()}`;
@@ -957,17 +1030,23 @@ async function teilenDatei(blob, name, titel) {
 async function sichern() {
   const r = await teilenDatei(new Blob([JSON.stringify(D)], { type: "application/json" }), "schuldenfrei-" + heute() + ".json", "Schuldenfrei Sicherung");
   if (r === "abgebrochen") return;
-  D.einstellungen.letzteSicherung = heute(); speichern(); render();
+  D.einstellungen.letzteSicherung = heute(); D.einstellungen.letzterVersand = Date.now(); speichern(); render();
   toast(r === "geteilt" ? "Sicherung gesendet." : "Sicherung gespeichert (Downloads).");
 }
 $("#datei").addEventListener("change", async e => {
   const f = e.target.files[0]; e.target.value = ""; if (!f) return;
   let d; try { d = JSON.parse(await f.text()); } catch (x) { return toast("Die Datei ist keine Schuldenfrei-Sicherung."); }
   if (!d || d.format !== "schuldenfrei") return toast("Die Datei ist keine Schuldenfrei-Sicherung.");
-  dialog(`<h2>Sicherung einlesen?</h2><p>„${h(f.name)}“ mit ${(d.schulden || []).length} Schulden ersetzt die Daten auf diesem Gerät.</p><p class="leise">Die bisherigen Daten werden vorher beiseitegelegt (nicht gelöscht).</p>`, () => {
+  dialog(`<h2>Datei einlesen</h2><p>„${h(f.name)}“ mit ${(d.schulden || []).length} Schulden.</p>
+    <p><b>Zusammenführen</b> (Abgleich): Was auf dem anderen Gerät neu oder geändert ist, kommt dazu. Deine Einträge hier bleiben.</p>
+    <p><b>Ersetzen</b>: Die Datei ersetzt die Daten hier, z. B. für ein neues Handy.</p><p class="leise">In beiden Fällen wird der jetzige Stand vorher beiseitegelegt (nicht gelöscht).</p>`, () => {
     beiseite();
-    D = aufnehmen(d); A.id = null; meilensteinePruefen(); toast("Sicherung eingelesen.");
-  }, "Einlesen");
+    const { daten, z } = zusammenfuehren(D, aufnehmen(d), D.einstellungen.letzterAbgleich || 0);
+    D = aufnehmen(daten); D.einstellungen.letzterAbgleich = Date.now(); ALT = null; A.id = null; meilensteinePruefen();
+    const satz = `${z.neu} neu vom anderen Gerät, ${z.geaendert} geändert, ${z.weg} entfernt.`;
+    if (!z.beide.length) return void toast("Abgeglichen: " + satz);
+    setTimeout(() => dialog(`<h2>Abgeglichen</h2><p>${satz}</p><p>Auf <b>beiden Geräten</b> geändert, der neuere Stand gilt:</p><ul>${z.beide.map(o => `<li>${h(o.w.name || o.w.notiz || "Eintrag")} (${datumText(msDatum(o.w.geaendert))}, ${new Date(o.w.geaendert).toTimeString().slice(0, 5)} Uhr)</li>`).join("")}</ul><p class="leise">Bitte kurz prüfen, ob die Beträge stimmen.</p>`, () => {}, "OK"));
+  }, "Zusammenführen", { text: "Ersetzen", fn: () => { beiseite(); D = aufnehmen(d); ALT = null; A.id = null; meilensteinePruefen(); toast("Datei eingelesen, Daten ersetzt."); } });
 });
 
 /* ---------- Beispiel (Fantasiewerte) ---------- */
@@ -1038,7 +1117,7 @@ document.addEventListener("click", e => {
     case "extra": { const c = cent($("#extra").value); if (c == null && $("#extra").value.trim()) return toast("Bitte eine Zahl eintragen."); D.extra = Math.max(0, c || 0); speichern(); toast("Plan neu berechnet."); break; }
     case "eriSpeichern": {
       const v = k => $("#eri_" + k), tage = k => Math.max(0, Math.min(30, Math.round(zahl(v(k).value) || 0)));
-      D.einstellungen.erinnerung = { an: v("an").checked, uhrzeit: v("uhrzeit").value || "09:00", raten: tage("raten"), fix: tage("fix"), gehalt: v("gehalt").checked, monat: v("monat").checked, sicherung: v("sicherung").checked };
+      D.einstellungen.erinnerung = { an: v("an").checked, uhrzeit: v("uhrzeit").value || "09:00", raten: tage("raten"), fix: tage("fix"), gehalt: v("gehalt").checked, monat: v("monat").checked, sicherung: v("sicherung").checked, abgleich: v("abgleich").checked };
       speichern(); toast("Erinnerungen gespeichert.");
       if (D.einstellungen.erinnerung.an) erinnerungsErlaubnis(true).then(s => { ERLAUBNIS = s; erinnerungenPlanen(); render(); });
       break;
@@ -1063,11 +1142,12 @@ document.addEventListener("click", e => {
     case "monatStart": D.einstellungen.monatStart = +(id || $("#mStart").value); speichern(); toast(`Dein Monat beginnt jetzt am ${monatStart()}.`); break;
     case "zurueckholen": return dialog(`<h2>Daten zurückholen?</h2><p>Sie ersetzen, was gerade in der App steht.</p><p class="leise">Die jetzigen Daten werden dafür beiseitegelegt, nicht gelöscht.</p>`, () => {
       const o = abgelegt().find(o => o.k === id); if (!o) return "Diese Daten sind nicht mehr da.";
-      localStorage.removeItem(id); beiseite(); D = o.d; A.id = null; toast("Daten zurückgeholt."); }, "Zurückholen");
+      localStorage.removeItem(id); beiseite(); D = o.d; ALT = null; A.id = null; toast("Daten zurückgeholt."); }, "Zurückholen");
     case "neuAnfangen": return dialog(`<h2>Neu anfangen?</h2><p>Alle Schulden und Zahlungen verschwinden aus der App.</p><p class="leise">Die bisherigen Daten werden beiseitegelegt, nicht gelöscht. Du kannst sie unter Mehr → Sicherung zurückholen.</p>`,
-      () => { beiseite(); D = neu(); A.tab = "heute"; A.id = null; A.mehr = null; A.auf = {}; toast("Neu angefangen."); }, "Neu anfangen");
+      () => { beiseite(); D = neu(); ALT = null; A.tab = "heute"; A.id = null; A.mehr = null; A.auf = {}; toast("Neu angefangen."); }, "Neu anfangen");
     case "sichern": return sichern();
     case "einlesen": return $("#datei").click();
+    case "aTage": D.einstellungen.abgleichTage = Math.max(1, Math.min(30, Math.round(zahl($("#aTage").value) || 3))); speichern(); toast("Übernommen."); break;
     case "sTage": D.einstellungen.sicherungTage = Math.max(1, Math.round(zahl($("#sTage").value) || 14)); speichern(); toast("Übernommen."); break;
     case "arten": D.arten = [...document.querySelectorAll("input.art")].map(i => i.value.trim()).filter((a, i, l) => a && l.indexOf(a) === i); if (!D.arten.length) D.arten = [...ARTEN]; speichern(); toast("Schuldarten gespeichert."); break;
     default: return;
@@ -1084,7 +1164,7 @@ if (CAP()) {
 }
 // App lag über Nacht im Hintergrund: beim Zurückkommen mit dem neuen Datum zeigen
 document.addEventListener("visibilitychange", () => { if (!document.hidden && A.gezeigt !== heute() && !$("#dlg").open) { render(); erinnerungenPlanen(); } });
-window.SF = { buchen, aufzinsen, verzugAktuell, simulieren, zinsAusAngekommen, zinsAusAnzahl, offeneRaten, stand, haushalt, kommtVor, schnitt, naechster, topfStand, freiMonat, periode, periodeBeginn, periodeEnde, erinnerungen, rueckblick, puenktlichMonate, zahl, cent, plusMonate, faellig, tageZwischen, setHeute: d => { HEUTE_TEST = d; }, get daten() { return D; }, set daten(x) { D = aufnehmen(x); render(); } };
+window.SF = { buchen, aufzinsen, verzugAktuell, simulieren, zinsAusAngekommen, zinsAusAnzahl, offeneRaten, stand, haushalt, kommtVor, schnitt, naechster, topfStand, freiMonat, periode, periodeBeginn, periodeEnde, erinnerungen, rueckblick, puenktlichMonate, zahl, cent, plusMonate, faellig, tageZwischen, setHeute: d => { HEUTE_TEST = d; }, get daten() { return D; }, set daten(x) { D = aufnehmen(x); ALT = klon(D); render(); }, zusammenfuehren, aufnehmen, stempeln, get alt() { return ALT; }, set alt(x) { ALT = x; } };
 render();
 </script>
 </body>
